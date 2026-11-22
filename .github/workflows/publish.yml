@@ -11,7 +11,7 @@ on:
       version: { description: 'Version to publish (e.g. 2.4.1); empty = the manifest version', required: false }
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright 1.56 cannot install Chromium on ubuntu-latest (26.04)
     timeout-minutes: 45
     environment: chrome-web-store
     env:
