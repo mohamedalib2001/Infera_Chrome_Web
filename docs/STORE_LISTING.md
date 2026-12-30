@@ -36,6 +36,8 @@ What you can do
 • An independent reviewer checks the result on the page before a task counts as done
 • Ctrl+K command palette, completion summaries and a guided welcome
 • Voice control in Arabic and English: dictate requests, say stop, pause, take over or yes/no, and hear the answers
+• Watchers: “tell me when the price drops below 300”, “book it when a slot appears” — pages are checked in the background without AI cost, and the agent acts only when it happens
+• Collects a table from a list that spans many pages (products, results, listings) in one step, straight into Excel
 
 Your INFERA Agent account
 Sign in with your inferaagent.com account (password, Google or SSO). No API keys: usage is paid from your INFERA Agent credits, and the model key never reaches your browser.
@@ -70,6 +72,8 @@ Infera Agent is developed and operated by Infera Engine Ltd, registered in Engla
 • مهام طويلة لا تتوقف: تُلخَّص الخطوات القديمة ويحفظ دفتر المهمة كل النتائج
 • حتى 4 وكلاء مساعدين يعملون معًا على أجزاء المهمة المستقلة
 • ذاكرة دائمة في حسابك على كل أجهزتك
+• المراقبات: «نبّهني عندما ينخفض السعر عن 300» أو «احجز عندما يظهر موعد» — تُفحص الصفحات في الخلفية بلا تكلفة ذكاء اصطناعي، ولا يعمل الوكيل إلا عند حدوث ذلك
+• جمع جدول من قائمة تمتد على صفحات كثيرة (منتجات، نتائج، إعلانات) في خطوة واحدة، مباشرة إلى Excel
 
 حسابك على إنفرا إيجنت
 سجّل الدخول بحسابك على inferaagent.com (كلمة مرور أو Google أو SSO). لا مفاتيح API: الاستهلاك يُخصم من رصيدك في إنفرا إيجنت، ومفتاح النموذج لا يصل إلى متصفحك أبدًا.

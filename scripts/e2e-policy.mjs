@@ -56,7 +56,7 @@ let ctx = await launch();
 const extId = (await worker(ctx)).url().split('/')[2];
 await ctx.close();
 
-const policy = { disabledFeatures: ['voice', 'memory', 'helpers', 'workflowImport', 'notAFeature'], requireReviewer: true, blocklist: ['blocked.example'], readOnlySites: ['crm.example.com'], auditUrl };
+const policy = { disabledFeatures: ['voice', 'memory', 'helpers', 'workflowImport', 'watchers', 'notAFeature'], requireReviewer: true, blocklist: ['blocked.example'], readOnlySites: ['crm.example.com'], auditUrl };
 const written = [];
 for (const dir of POLICY_DIRS) {
   try {
@@ -88,6 +88,14 @@ try {
   const after = await sw.evaluate(() => self.__infera.getSettings());
   check('policy: saving settings cannot switch a locked one back, other settings still save',
     !('memory' in stored) && !('reviewer' in stored) && !('locked' in stored) && stored.sound === false && after.memory === false && after.reviewer === true, JSON.stringify(stored));
+
+  const wOff = await sw.evaluate(async () => {
+    const list = [{ id: 'w1', name: 'x', url: 'https://example.com/', selector: '', condition: { type: 'changed', value: '' }, action: { type: 'notify' }, every: 60, enabled: true, last: null, fired: [] }];
+    await chrome.storage.local.set({ watchers: list });
+    const r = await self.__infera.checkWatcher('w1');
+    return { r, locked: (await self.__infera.getSettings()).locked.includes('watchers') };
+  });
+  check('policy: watchers turned off by the organization do not check pages', wOff.r.status === 'error' && /turned off/.test(wOff.r.error) && wOff.locked, JSON.stringify(wOff));
 
   const blocked = await sw.evaluate(() => self.__infera.classifyUrl('https://www.blocked.example/page'));
   check('policy: a site the organization blocked is blocked', blocked.category === 'category_org_blocked', JSON.stringify(blocked));
@@ -124,7 +132,7 @@ try {
   await op.waitForSelector('#policy');
   const card = await op.locator('#policy').innerText();
   check('settings page: the organization policy card lists the rules and the audit endpoint as up to date',
-    /blocked\.example/.test(card) && /voice, memory, helpers, workflowImport · unknown, ignored: notAFeature/.test(card) && card.includes(auditUrl) && /up to date/.test(card), card.slice(0, 400));
+    /blocked\.example/.test(card) && /voice, memory, helpers, workflowImport, watchers · unknown, ignored: notAFeature/.test(card) && card.includes(auditUrl) && /up to date/.test(card), card.slice(0, 400));
   const memLocked = await op.locator('#behaviour label.check', { hasText: 'Set by your organization' }).count();
   check('settings page: memory and reviewer are locked with "Set by your organization"', memLocked === 2 && (await op.locator('#behaviour input:disabled').count()) === 2, String(memLocked));
   check('settings page: the read-only section lists the organization\'s sites as set by the organization', /Set by your organization\s*crm\.example\.com/.test(await op.locator('#readonly').innerText()), await op.locator('#readonly').innerText());

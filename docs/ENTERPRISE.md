@@ -17,7 +17,7 @@ cannot change them. They apply together with the team rules set in the Infera Ag
 | `readOnlySites` | list of domains | The agent may open, read and move around in these sites (subdomains included), but not type, fill in forms, upload, run scripts, drag, or press controls that save, send, delete or otherwise change data. Fast replays stop there too. People can add their own read-only sites in Settings; yours are shown there and cannot be removed. |
 | `defaultPermissionMode` | `ask`, `auto`, `follow_a_plan` | The approval mode new tasks start in. |
 | `disableSkipAllApprovals` | boolean | Removes the "skip all approvals" mode. |
-| `disabledFeatures` | list | Turns features off for everyone: `voice`, `remoteTasks` (tasks sent from the account to this browser), `helpers` (parallel helper agents), `devtools`, `memory`, `webResearch`, `allTabs` (whole-browser access), `workflowImport`. Unknown names are ignored and shown as such in Settings, so a typo does not cancel the rest. |
+| `disabledFeatures` | list | Turns features off for everyone: `voice`, `remoteTasks` (tasks sent from the account to this browser), `helpers` (parallel helper agents), `devtools`, `memory`, `webResearch`, `allTabs` (whole-browser access), `workflowImport`, `watchers` (pages checked in the background that start tasks). Unknown names are ignored and shown as such in Settings, so a typo does not cancel the rest. |
 | `requireReviewer` | boolean | Every multi-step task is checked by the independent reviewer before it counts as done. |
 | `auditUrl` | `https://` URL | Each action, approval and fast-replay step is also sent to this endpoint (see below). |
 | `relayUrl` | `wss://` URL | The cloud bridge relay to use. |

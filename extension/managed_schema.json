@@ -8,7 +8,7 @@
     "defaultPermissionMode": { "type": "string", "enum": ["ask", "auto", "follow_a_plan", "skip_all_permission_checks"], "title": "Default permission mode" },
     "disableSkipAllApprovals": { "type": "boolean", "title": "Hide the 'Skip all approvals' mode" },
     "relayUrl": { "type": "string", "title": "Cloud bridge relay URL (wss://)" },
-    "disabledFeatures": { "type": "array", "items": { "type": "string" }, "title": "Features turned off for everyone", "description": "voice, remoteTasks (tasks sent from the account), helpers (parallel helper agents), devtools, memory, webResearch, allTabs (whole-browser access), workflowImport. Unknown names are ignored, so one typo does not cancel the rest." },
+    "disabledFeatures": { "type": "array", "items": { "type": "string" }, "title": "Features turned off for everyone", "description": "voice, remoteTasks (tasks sent from the account), helpers (parallel helper agents), devtools, memory, webResearch, allTabs (whole-browser access), workflowImport, watchers (background page checks that start tasks). Unknown names are ignored, so one typo does not cancel the rest." },
     "requireReviewer": { "type": "boolean", "title": "Always check results with the independent reviewer" },
     "auditUrl": { "type": "string", "title": "Audit endpoint (https://)", "description": "The activity log (each action, approval and replay step, with site and result) is also sent here as JSON batches. Entries wait in the browser while the endpoint is unreachable." }
   }

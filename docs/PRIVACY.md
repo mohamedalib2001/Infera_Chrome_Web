@@ -51,6 +51,10 @@ Where your organization's IT administrator sets the `auditUrl` policy, the same 
 to your organization's own server, never to us; your organization is the controller of that copy, and
 Settings shows the endpoint under "Organization policy".
 
+Watchers you set up are kept on your device. Each check opens the page in a minimized window of your
+own browser and compares its text there; nothing is sent to us for a check. Only when a watcher's
+condition is met and its action is to run a task does the agent start, like any task you ask for.
+
 Memory never stores passwords, one-time codes, card numbers or keys: both the extension and our server
 refuse them. Very long tasks have their older steps summarised on the server so the task can continue,
 and that summary is saved with the conversation.
