@@ -54,13 +54,15 @@ async function groundTruth(c) {
 }
 
 if (dry) {
+  let broken = 0;
   for (const t of tasks) {
     let gt = '—';
     const kind = t.check.page || t.check.answerOrPage ? '(read from the page after the task)' : t.check.answerIncludes ? `(answer must include "${t.check.answerIncludes}")` : t.check.toolUsed ? `(must use ${t.check.toolUsed})` : '(answer pattern)';
-    try { gt = (await groundTruth(t.check)) ?? kind; } catch (e) { gt = `ERROR ${e.message}`; }
-    console.log(`${t.id.padEnd(20)} ${t.area.padEnd(11)} ${gt}`);
+    try { gt = (await groundTruth(t.check)) ?? kind; } catch (e) { gt = `ERROR ${e.message}`; broken++; }
+    console.log(`${t.id.padEnd(22)} ${t.area.padEnd(11)} ${gt}`);
   }
-  process.exit(0);
+  console.log(`\n${tasks.length} tasks; ${broken ? `${broken} ground-truth source(s) could not be read` : 'every ground-truth source read'}.`);
+  process.exit(broken ? 1 : 0);
 }
 if (!token) { console.error('Set INFERA_TOKEN (the extension\'s access token). Each task is charged to that account.'); process.exit(2); }
 

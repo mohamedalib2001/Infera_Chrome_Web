@@ -24,6 +24,8 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.56.1
           npx playwright install --with-deps chromium
+      - name: Check the task list and every ground-truth source (no account needed)
+        run: node scripts/bench.mjs --dry
       - name: Run
         env:
           INFERA_TOKEN: ${{ secrets.INFERA_BENCH_TOKEN }}

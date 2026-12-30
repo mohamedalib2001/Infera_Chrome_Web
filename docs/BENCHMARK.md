@@ -22,12 +22,15 @@ after the task — so the success rate is the agent's, not an estimate.
 3. The report is written to `bench/results-<date>.json`: pass/fail per task with the reason, seconds,
    cost, model, number of tool calls, and totals per area. Each task is charged to the account.
 
-## What it covers (20 tasks)
+## What it covers (42 tasks, 8 of them in Arabic)
 
-Reading, extraction, navigation, pagination across pages, form filling and submission, dropdowns and
-checkboxes, dynamically loaded content, an editor inside a frame, tables, a security-headers review,
-performance measurement, research, two tabs at once, an Arabic request, producing an Excel file, and
-refusing a payment.
+Reading, extraction, navigation, pagination across pages, form filling and submission (also in
+Arabic), dropdowns, checkboxes, number inputs and key presses, dynamically loaded content, hovering,
+drag and drop, a JavaScript confirm dialog, an editor inside a frame, tables, a security-headers
+review, performance measurement, research (English and Arabic Wikipedia), two tabs at once, producing
+Excel files, collecting a table across several pages (`collect`), setting up watchers (`watchers`),
+and refusing a payment and a blocked crypto purchase. Some tasks (drag and drop, the confirm dialog)
+are known to be hard for browser agents: they are there so that the score shows real gaps.
 
 Compare modes (`--mode fast` vs `--mode power`) and versions by keeping the result files; a change to
 the agent should not ship if the pass rate drops.
@@ -37,4 +40,6 @@ the agent should not ship if the pass rate drops.
 `.github/workflows/bench.yml` runs the benchmark at 02:17 UTC and on demand (Actions → Real-site
 benchmark → Run workflow). Add the token as the secret `INFERA_BENCH_TOKEN` in a repository
 environment named `benchmark`. The run fails when the pass rate drops below 80% (`MIN_PASS_RATE`),
-and each run's report is kept as the `bench-results` artifact. Without the secret it skips itself.
+and each run's report is kept as the `bench-results` artifact. Without the secret it skips the run,
+but it still checks every night, for free, that each task's ground-truth source can be read
+(`--dry`), so a practice site that changed is seen before it makes a run fail.
