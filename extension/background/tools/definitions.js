@@ -499,6 +499,25 @@ export const WORK_TOOLS = [
     },
   },
   {
+    name: 'collect_pages',
+    description: 'Collect a table from a list that spans many pages (search results, products, listings, directories, orders) in one step, without reading each page yourself: on every page it takes each item matched by item_selector and reads its fields, then follows the "next" link or button (or a page-numbered address), until there is no next page, no new items, or max_pages. Faster and far cheaper than paging by hand. First open the first page and find the selectors with read_page/find (look at one item). Returns the row count, where it stopped and why, and a preview; set save_as to also save the whole table as a spreadsheet in Downloads/Infera.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        tabId: { type: 'integer', description: 'The tab showing the first page.' },
+        item_selector: { type: 'string', description: 'CSS selector matching each item (one row), e.g. "article.product_pod" or ".result".' },
+        fields: { type: 'object', additionalProperties: { type: 'string' }, description: 'Column name → CSS selector inside the item; add @attribute to read an attribute (e.g. "h3 a@href", "img@src", "@data-id"); an empty selector means the item\'s own text. Links and images come back as full addresses.' },
+        next_selector: { type: 'string', description: 'CSS selector of the "next page" link or button, e.g. "li.next a" or "[aria-label=Next]".' },
+        url_template: { type: 'string', description: 'Instead of next_selector: the page address with {page} for the page number, e.g. "https://site.com/list?page={page}".' },
+        first_page: { type: 'integer', description: 'With url_template: the number of the first page to open (default 1).' },
+        max_pages: { type: 'integer', description: 'Stop after this many pages (default 10, at most 50).' },
+        save_as: { type: 'string', enum: ['xlsx', 'csv', 'json'], description: 'Also save the whole table as a file.' },
+        filename: { type: 'string', description: 'File name for save_as, without folders.' },
+      },
+      required: ['tabId', 'item_selector', 'fields'],
+    },
+  },
+  {
     name: 'watch_page',
     description: 'Set up a watcher: from now on, the extension checks a page (or one part of it) in the background every few minutes, without AI cost, and when the condition starts to hold it notifies the user, or runs a task for you with what changed, or runs a saved workflow. Use it when the user asks to watch, monitor, track or be told when something changes, appears, disappears, or a price or number goes below or above a value (e.g. "tell me when this is back in stock", "when the price drops under 300 book it", "watch for new appointments"). First find the exact part with read_page/find and give its CSS selector, so other changes on the page do not trigger it. The user can see, pause and delete watchers in Studio → Watchers.',
     input_schema: {

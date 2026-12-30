@@ -182,6 +182,35 @@ function parseModifiers(m) {
 }
 
 // ---------- tool implementations ----------
+// Runs in the page: each item → one row of field values. "sel@attr" reads an attribute;
+// href/src come back as full addresses.
+function collectItems(itemSel, fields) {
+  const read = (root, spec) => {
+    const at = spec.lastIndexOf('@');
+    const hasAttr = at >= 0 && /^[\w:-]+$/.test(spec.slice(at + 1));
+    const sel = (hasAttr ? spec.slice(0, at) : spec).trim();
+    const attr = hasAttr ? spec.slice(at + 1) : '';
+    const el = sel ? root.querySelector(sel) : root;
+    if (!el) return '';
+    if (!attr) return (el.innerText ?? el.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if ((attr === 'href' || attr === 'src') && el[attr]) return String(el[attr]);
+    return el.getAttribute(attr) ?? '';
+  };
+  const items = [...document.querySelectorAll(itemSel)];
+  return { url: location.href, first: items[0]?.innerText?.slice(0, 200) || '', rows: items.map((it) => fields.map(([, s]) => read(it, s))) };
+}
+
+// Runs in the page: the "next" control, whether it is disabled, and its link if it is a real one.
+function findNext(sel) {
+  const el = document.querySelector(sel);
+  if (!el) return { found: false };
+  const disabled = !!(el.disabled || el.getAttribute('aria-disabled') === 'true' || el.closest('.disabled,[aria-disabled="true"],[disabled]'));
+  const a = el.closest('a[href]');
+  const raw = a?.getAttribute('href') || '';
+  const href = a && raw && !/^(javascript:|#)/i.test(raw) && a.href.split('#')[0] !== location.href.split('#')[0] ? a.href : '';
+  return { found: true, disabled, href, label: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 60), tag: el.tagName.toLowerCase(), role: el.getAttribute('role') || '' };
+}
+
 const impl = {
   async tabs_context_mcp(ctx, input) {
     const { tabs, tabGroupId } = await tabGroups.context(ctx.sessionId, { createIfEmpty: !!input.createIfEmpty, kind: ctx.kind === 'panel' ? 'panel' : ctx.kind });
@@ -679,6 +708,89 @@ const impl = {
     const r = await nativeBridge.desktopTask(task, input.context || '');
     if (!r.ok) fail(r.denied ? 'The user declined this request on the desktop.' : r.error || 'Infera Agent Desktop could not run it.');
     return ok(text(`Infera Agent Desktop — ${r.status || 'done'}:\n${r.result || '(no answer)'}`));
+  },
+
+  async collect_pages(ctx, input) {
+    const fields = input.fields && typeof input.fields === 'object' ? Object.entries(input.fields).slice(0, 25).map(([k, v]) => [String(k), String(v ?? '')]) : [];
+    if (!fields.length) fail('Give fields: column name → CSS selector inside each item.');
+    if (!input.next_selector && !input.url_template) fail('Give next_selector (the "next page" link or button) or url_template (with {page}).');
+    if (input.url_template && !String(input.url_template).includes('{page}')) fail('url_template must contain {page}.');
+    const maxPages = Math.min(50, Math.max(1, Number(input.max_pages) || 10));
+    let tab = await resolveTab(ctx, input.tabId);
+    let page = Number(input.first_page) || 1;
+    if (input.url_template) {
+      await impl.navigate(ctx, { tabId: tab.id, url: input.url_template.replaceAll('{page}', page) });
+    }
+    const rows = [];
+    const seen = new Set();
+    const visited = [];
+    let stop = `reached max_pages (${maxPages})`;
+    for (let n = 0; n < maxPages; n++) {
+      tab = await resolveTab(ctx, tab.id);
+      await authorize(ctx, tab, P.READ_PAGE_CONTENT, `Collect a table from ${tab.title || tab.url}`);
+      // Items may render after load: wait up to 5 s for the first one.
+      let got;
+      for (let i = 0; i < 10; i++) {
+        [{ result: got }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectItems, args: [input.item_selector, fields] });
+        if (got.rows.length) break;
+        await sleep(500);
+      }
+      let added = 0;
+      for (const r of got.rows) {
+        const key = JSON.stringify(r);
+        if (seen.has(key) || r.every((c) => !c)) continue;
+        seen.add(key); rows.push(r); added++;
+        if (rows.length >= 5000) break;
+      }
+      visited.push({ url: got.url, items: got.rows.length, added });
+      if (rows.length >= 5000) { stop = 'reached 5000 rows'; break; }
+      if (!added) { stop = n === 0 ? `no items matched "${input.item_selector}" on the first page` : 'a page brought no new items'; break; }
+      if (n === maxPages - 1) break;
+      if (input.url_template) {
+        page += 1;
+        await impl.navigate(ctx, { tabId: tab.id, url: input.url_template.replaceAll('{page}', page) });
+        continue;
+      }
+      const [{ result: nx }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: findNext, args: [input.next_selector] });
+      if (!nx.found) { stop = 'no next page (the last page has no next link)'; break; }
+      if (nx.disabled) { stop = 'no next page (the next button is disabled)'; break; }
+      if (nx.href) {
+        await impl.navigate(ctx, { tabId: tab.id, url: nx.href });
+      } else {
+        await authorize(ctx, tab, P.CLICK, `Click "${nx.label || 'Next'}" to open the next page of ${tab.title || tab.url}`, { target: { tag: nx.tag, role: nx.role, name: nx.label } });
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: (sel) => document.querySelector(sel)?.click(), args: [input.next_selector] });
+        // Lists that change in place: wait until the first item or the address changes.
+        let changed = false;
+        for (let i = 0; i < 20 && !changed; i++) {
+          await sleep(400);
+          const [{ result: now }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: (sel) => ({ url: location.href, first: document.querySelector(sel)?.innerText?.slice(0, 200) || '' }), args: [input.item_selector] }).catch(() => [{ result: null }]);
+          changed = !now || now.url !== got.url || now.first !== got.first;
+        }
+        await waitForLoad(tab.id).catch(() => {});
+        if (!changed) { stop = 'the next button did not change the list'; break; }
+      }
+    }
+    const header = fields.map(([k]) => k);
+    traceStep(ctx.sessionId, tab.id, { action: 'collect', item_selector: input.item_selector, pages: visited.length, rows: rows.length });
+    let saved = '';
+    if (input.save_as && rows.length) {
+      let f;
+      const base = String(input.filename || `Collected ${safeHost(tab.url)}`).replace(/[\\/:*?"<>|]+/g, ' ').trim();
+      try {
+        f = await buildFile(input.save_as === 'json'
+          ? { format: 'json', filename: base, content: JSON.stringify(rows.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i]]))), null, 2) }
+          : { format: input.save_as, filename: base, rows: [header, ...rows] });
+      } catch (e) { fail(e.message); }
+      const got = String(await saveToDisk(f.base64, f.mime, f.filename)).split(/[\\/]/).pop();
+      // Chrome may number a name already taken ("Items (1).csv").
+      saved = `\nSaved the whole table as ${got.startsWith(f.filename.replace(/\.[^.]+$/, '')) ? got : f.filename} in the Downloads/Infera folder.`;
+    }
+    const cell = (v) => String(v).replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 80);
+    const preview = rows.slice(0, 20).map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n');
+    const empty = header.filter((h, i) => rows.length && rows.every((r) => !r[i]));
+    return ok(text(`Collected ${rows.length} rows from ${visited.length} page${visited.length === 1 ? '' : 's'}; stopped: ${stop}.${saved}${empty.length ? `\nWarning: these columns are empty in every row, so their selectors are probably wrong: ${empty.join(', ')}.` : ''}
+Pages: ${visited.map((v, i) => `${i + 1}. ${v.url} (${v.added} new)`).join(' ; ').slice(0, 1500)}
+${rows.length ? `| ${header.join(' | ')} |\n|${header.map(() => '---').join('|')}|\n${preview}${rows.length > 20 ? `\n… and ${rows.length - 20} more rows${input.save_as ? ' (all in the file)' : ' (use save_as to get them all in a file)'}.` : ''}` : ''}`));
   },
 
   async watch_page(ctx, input) {

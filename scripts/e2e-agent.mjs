@@ -412,6 +412,19 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.url.startsWith('/list')) { // 3 pages of 5 items with next links; page 3's "next" is disabled
+    const n = Number(new URL(req.url, 'http://x').searchParams.get('page') || 1);
+    const items = Array.from({ length: 5 }, (_, i) => { const k = (n - 1) * 5 + i + 1; return `<article class="item" data-id="p${k}"><h3><a href="/item/${k}">Item ${k} — منتج ${k}</a></h3><span class="price">£${(k * 3.5).toFixed(2)}</span>${k % 4 ? '<span class="stock">In stock</span>' : ''}</article>`; }).join('');
+    const next = n < 3 ? `<li class="next"><a href="/list?page=${n + 1}">next</a></li>` : '<li class="next disabled"><span>next</span></li>';
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(`<!doctype html><title>List ${n}</title><main>${items}</main><ul>${next}</ul>`);
+  }
+  if (req.url.startsWith('/spa-list')) { // a list that changes in place when "Load next" is pressed
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(`<!doctype html><title>Jobs</title><div id="list"></div><button id="more" aria-label="Next page">Next</button><script>
+      let p = 1; const draw = () => { document.getElementById('list').innerHTML = [1,2,3,4].map(i => '<div class="job"><b>Job ' + ((p-1)*4+i) + '</b> <i>Riyadh</i></div>').join(''); document.getElementById('more').disabled = p >= 4; };
+      document.getElementById('more').onclick = () => setTimeout(() => { p++; draw(); }, 250); draw();</script>`);
+  }
   if (req.url.startsWith('/product')) { // a shop page rendered by JavaScript, its price and stock set by the test
     const w = globalThis.WATCH || {};
     res.writeHead(200, { 'content-type': 'text/html' });
@@ -487,7 +500,7 @@ check('long history: summarized on the server at 250k tokens (compaction), outpu
 check('task named for the cost log', decodeURIComponent(requests[0].headers['x-infera-task'] || '') === 'What is on this page?');
 const t0 = requests[0].body.tools;
 check('tools: web search/fetch first, own tools w/ eager streaming, memory, cache_control',
-  t0.length === 39 && t0.some((t) => t.name === 'watch_page') && t0.some((t) => t.name === 'page_marks') && t0.some((t) => t.name === 'site_guide') && t0.some((t) => t.name === 'code_editor') && t0.some((t) => t.name === 'devtools') && t0.some((t) => t.name === 'task_steps') && t0.some((t) => t.name === 'export_file') && t0.some((t) => t.name === 'delegate_tasks') && t0.some((t) => t.name === 'task_notes') && t0.some((t) => t.name === 'memory_search') && t0[0].type === 'web_search_20260318' && t0[0].response_inclusion === 'excluded' && t0[1].type === 'web_fetch_20260318'
+  t0.length === 40 && t0.some((t) => t.name === 'watch_page') && t0.some((t) => t.name === 'collect_pages') && t0.some((t) => t.name === 'page_marks') && t0.some((t) => t.name === 'site_guide') && t0.some((t) => t.name === 'code_editor') && t0.some((t) => t.name === 'devtools') && t0.some((t) => t.name === 'task_steps') && t0.some((t) => t.name === 'export_file') && t0.some((t) => t.name === 'delegate_tasks') && t0.some((t) => t.name === 'task_notes') && t0.some((t) => t.name === 'memory_search') && t0[0].type === 'web_search_20260318' && t0[0].response_inclusion === 'excluded' && t0[1].type === 'web_fetch_20260318'
   && !t0[0].eager_input_streaming && t0[2].eager_input_streaming === true && t0.some((t) => t.name === 'memory_save') && t0.some((t) => t.name === 'all_tabs') && !!t0.at(-1).cache_control,
   t0.map((t) => t.name || t.type).join(','));
 check('tab context in first user msg', JSON.stringify(requests[0].body.messages[0]).includes('<tab_context>'));
@@ -913,6 +926,31 @@ check('watcher: the agent sets one up from the chat (watch_page), reads the part
   !wTool.goodErr && /Right now it reads: "SAR 1,279\.50" \(number: 1279\.5\)/.test(wTool.good) && /does not hold yet/.test(wTool.good) && wTool.badErr && /No watcher was saved/.test(wTool.bad) && wTool.names.includes('Laptop under 1000') && wTool.names.length === 4, JSON.stringify(wTool).slice(0, 500));
 const wActs = await sw.evaluate(async () => (await self.__infera.optionsCall({ type: 'activity_list' })).filter((a) => a.kind === 'watcher').length);
 check('watcher: each firing is in the activity log', wActs === 3, String(wActs));
+
+// collect_pages: a table across pages, without the model reading each page.
+const col = await sw.evaluate(async ({ base }) => {
+  const I = self.__infera;
+  const ctx = { sessionId: 'mcp:collect', kind: 'mcp', mode: 'skip_all_permission_checks', task: 'collect', safetyChecker: false, requestApproval: async () => 'once' };
+  let n = 0;
+  const run = async (name, input) => { const r = await I.executeTool(name, input, { ...ctx, toolUseId: `c${++n}` }); return { err: !!r.isError, text: r.content.filter((c) => c.type === 'text').map((c) => c.text).join(' | ') }; };
+  const tc = await run('tabs_context_mcp', { createIfEmpty: true });
+  const tabId = JSON.parse(tc.text.split(' | ')[0]).availableTabs[0].tabId;
+  await run('navigate', { tabId, url: `${base}/list?page=1` });
+  const links = await run('collect_pages', { tabId, item_selector: 'article.item', fields: { name: 'h3', price: '.price', stock: '.stock', link: 'h3 a@href', id: '@data-id' }, next_selector: 'li.next a, li.next span', save_as: 'csv', filename: 'Collected items' });
+  await run('navigate', { tabId, url: `${base}/spa-list` });
+  const spa = await run('collect_pages', { tabId, item_selector: '.job', fields: { title: 'b', city: 'i' }, next_selector: '#more', max_pages: 10 });
+  const tpl = await run('collect_pages', { tabId, item_selector: 'article.item', fields: { name: 'h3', wrong: '.nope' }, url_template: `${base}/list?page={page}`, first_page: 2, max_pages: 2 });
+  const none = await run('collect_pages', { tabId, item_selector: '.missing', fields: { a: '' }, url_template: `${base}/list?page={page}` });
+  return { links, spa, tpl, none };
+}, { base });
+check('collect_pages: follows next links across 3 pages into 15 rows (text, Arabic, attributes as full links), stops at the disabled next, saves the file',
+  !col.links.err && /Collected 15 rows from 3 pages; stopped: no next page \(the next button is disabled\)/.test(col.links.text) && /Saved the whole table as Collected items\.csv/.test(col.links.text)
+  && /\| Item 1 — منتج 1 \| £3\.50 \| In stock \| http:\/\/127\.0\.0\.1:\d+\/item\/1 \| p1 \|/.test(col.links.text) && /\| Item 4 — منتج 4 \| £14\.00 \|  \|/.test(col.links.text), JSON.stringify(col.links.text.slice(0, 900)));
+check('collect_pages: presses a "next" button on a list that changes in place, until it is disabled (16 rows, 4 pages)',
+  !col.spa.err && /Collected 16 rows from 4 pages; stopped: no next page \(the next button is disabled\)/.test(col.spa.text) && /\| Job 16 \| Riyadh \|/.test(col.spa.text), JSON.stringify(col.spa.text.slice(0, 400)));
+check('collect_pages: a page-number address from page 2, a wrong column flagged, an unmatched list reported',
+  /Collected 10 rows from 2 pages; stopped: reached max_pages \(2\)/.test(col.tpl.text) && /\| Item 6 —/.test(col.tpl.text) && !/\| Item 1 —/.test(col.tpl.text) && /empty in every row.*wrong/.test(col.tpl.text)
+  && /Collected 0 rows from 1 page; stopped: no items matched ".missing" on the first page/.test(col.none.text), JSON.stringify([col.tpl.text.slice(0, 400), col.none.text.slice(0, 200)]));
 
 // Sensitive fields are painted over in every screenshot before it reaches the model.
 const masked = await sw.evaluate(async ({ base, tabId }) => {
