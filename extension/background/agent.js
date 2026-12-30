@@ -609,7 +609,7 @@ export class AgentSession {
     const remoteByName = new Map(remote.map((t) => [t.name, t]));
     const remoteDefs = remote.map(({ _server, _tool, ...t }) => t); // eslint-disable-line no-unused-vars
     const useWeb = () => !!modelInfo(model).browser && settings.webResearch !== false && !this.noWebTools;
-    const work = WORK_TOOLS.filter((t) => t.name !== 'delegate_tasks' || (this.depth === 0 && settings.helpers !== false));
+    const work = WORK_TOOLS.filter((t) => (t.name !== 'delegate_tasks' || (this.depth === 0 && settings.helpers !== false)) && (t.name !== 'watch_page' || (this.depth === 0 && settings.watchers !== false)));
     // The desktop agent, while Infera Agent Desktop is running (checked once per task, so the tool list stays stable).
     if (this.depth === 0 && await nativeBridge.desktopReady().catch(() => false)) work.push(...DESKTOP_TOOLS);
     const extras = () => [...(settings.allTabsAccess !== false ? ALL_TABS_TOOLS : []), ...(settings.memory !== false ? MEMORY_TOOLS : []), ...TASK_TOOLS, ...work, ...(settings.devTools !== false ? DEV_TOOLS : []), ...remoteDefs];

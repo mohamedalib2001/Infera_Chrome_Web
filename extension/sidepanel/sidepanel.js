@@ -1043,11 +1043,11 @@ const tplTitle = (k) => ({ submit: t('qt_submit'), status: t('qt_status'), colle
 let studioTab = 'saved';
 function openStudio(tab = studioTab) {
   studioTab = tab;
-  const tabs = el('div', { class: 'seg studio-tabs' }, ...[['saved', 'wfSaved'], ['templates', 'wfTemplates'], ['schedules', 'wfSchedules'], ['record', 'wfRecord']]
+  const tabs = el('div', { class: 'seg studio-tabs' }, ...[['saved', 'wfSaved'], ['templates', 'wfTemplates'], ['schedules', 'wfSchedules'], ...(state?.settings?.watchers === false ? [] : [['watchers', 'wfWatchers']]), ['record', 'wfRecord']]
     .map(([k, label]) => el('button', { class: k === tab ? 'on' : '', id: `studio_${k}`, onclick: () => openStudio(k) }, t(label))));
   const body = el('div', { style: 'display:grid;gap:8px' }, el('p', { class: 'muted' }, '…'));
   openDrawer(t('studio'), [tabs, body], 'btnStudio');
-  const fill = { saved: savedTab, templates: templatesTab, schedules: schedulesTab, record: recordTab }[tab];
+  const fill = { saved: savedTab, templates: templatesTab, schedules: schedulesTab, watchers: watchersTab, record: recordTab }[tab];
   Promise.resolve(fill()).then((kids) => put(body, ...[].concat(kids).filter(Boolean))).catch((e) => put(body, el('p', { class: 'si-error' }, e.message)));
 }
 $('#btnStudio').addEventListener('click', () => openStudio());
@@ -1165,6 +1165,7 @@ function openPalette() {
     { k: t('studio'), i: 'workflow', run: () => openStudio('saved') },
     { k: t('wfTemplates'), i: 'layers', run: () => openStudio('templates') },
     { k: t('wfSchedules'), i: 'calendar', run: () => openStudio('schedules') },
+    { k: t('wfWatchers'), i: 'eye', run: () => openStudio('watchers') },
     { k: t('wfRecord'), i: 'record', run: () => openStudio('record') },
     { k: t('usageTitle'), i: 'chart', run: openCosts },
     { k: t('voiceListen'), i: 'mic', run: () => voice.listen() },
@@ -1403,6 +1404,84 @@ async function schedulesTab() {
     el('button', { class: 'btn primary', onclick: () => showTaskForm() }, ic('plus'), t('newTask')),
     ...(items.length ? items : [el('p', { class: 'empty-note' }, t('noTasks'))]),
   ];
+}
+
+// ---------------- watchers ----------------
+const WATCH_EVERY = [5, 15, 30, 60, 180, 360, 720, 1440];
+const condText = (c) => `${t(`cond_${c.type}`)}${['contains', 'absent'].includes(c.type) ? ` «${c.value}»` : ['below', 'above'].includes(c.type) ? ` ${c.value}` : ''}`;
+const everyText = (m) => (m >= 60 ? `${m / 60} h` : `${m} ${t('watchMin')}`);
+
+async function watchersTab() {
+  const list = await call('list_watchers');
+  const items = list.map((w) => {
+    const host = (() => { try { return new URL(w.url).hostname; } catch { return w.url; } })();
+    const last = w.last ? `${t('watchLast')}: ${fmt(w.last.at)} · ${t(`st_${w.last.status}`)}${w.last.error ? ` — ${w.last.error}` : ''}` : t('watchNever');
+    return el('div', { class: 'card wf watcher', 'data-watcher': w.id },
+      el('div', { class: 'wf-head' }, el('span', { class: 'wf-ic' }, ic('eye')),
+        el('div', { class: 'grow' }, el('div', { class: 't', dir: 'auto' }, w.name),
+          el('div', { class: 's', dir: 'auto' }, `${condText(w.condition)} → ${t(`act_${w.action.type}`)} · ${everyText(w.every)}`),
+          el('div', { class: 's', dir: 'ltr' }, `🌐 ${host}${w.selector ? ` · ${w.selector}` : ''}`),
+          el('div', { class: 's watch-last', dir: 'auto' }, last),
+          w.fired?.length ? el('div', { class: 's', dir: 'auto' }, `${t('watchFired')}: ${fmt(w.fired[0].at)} — ${w.fired[0].excerpt.slice(0, 90)}`) : null),
+        el('span', { class: `badge${w.enabled ? '' : ' warn'}` }, w.enabled ? t(`act_${w.action.type}`).split(' ')[0] : t('watchPaused'))),
+      el('div', { class: 'wf-actions' },
+        el('button', { class: 'btn small primary', 'data-check': w.id, onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          const r = await call('check_watcher', { id: w.id }).catch((err) => ({ status: 'error', error: err.message }));
+          addBanner(`${w.name}: ${t(`st_${r.status}`)}${r.error ? ` — ${r.error}` : ''}`, r.status !== 'error');
+          openStudio('watchers');
+        } }, ic('refresh'), t('watchCheck')),
+        el('button', { class: 'btn small', onclick: async () => { await call('toggle_watcher', { id: w.id, enabled: !w.enabled }); openStudio('watchers'); } }, ic(w.enabled ? 'pause' : 'play'), t(w.enabled ? 'watchPause' : 'watchResume')),
+        el('button', { class: 'btn small', onclick: () => showWatcherForm(w) }, ic('edit'), t('edit')),
+        el('button', { class: 'btn small danger', onclick: async () => { await call('delete_watcher', { id: w.id }); openStudio('watchers'); } }, ic('trash'), t('delete'))));
+  });
+  return [
+    el('button', { class: 'btn primary', id: 'watchNew', onclick: () => showWatcherForm() }, ic('plus'), t('watchNew')),
+    ...(items.length ? items : [el('p', { class: 'empty-note' }, t('watchNone'))]),
+  ];
+}
+
+async function showWatcherForm(w = {}) {
+  const [active] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  const f = el('div', { class: 'card form' });
+  const name = el('input', { value: w.name || '' });
+  const url = el('input', { value: w.url || (/^https?:/.test(active?.url || '') ? active.url : ''), placeholder: 'https://', dir: 'ltr' });
+  const sel = el('input', { value: w.selector || '', placeholder: '#price', dir: 'ltr' });
+  const cond = el('select', {}, ...['changed', 'contains', 'absent', 'below', 'above'].map((c) => el('option', { value: c }, t(`cond_${c}`))));
+  cond.value = w.condition?.type || 'changed';
+  const val = el('input', { value: w.condition?.value ?? '' });
+  const every = el('select', {}, ...WATCH_EVERY.map((m) => el('option', { value: m }, everyText(m))));
+  every.value = w.every || 60;
+  const act = el('select', {}, ...['notify', 'task', 'workflow'].map((a) => el('option', { value: a }, t(`act_${a}`))));
+  act.value = w.action?.type || 'notify';
+  const task = el('textarea', { rows: 3 }, w.action?.prompt || '');
+  const wfs = (state.shortcuts || await call('list_shortcuts')).filter((s) => s.recorded?.length || s.isWorkflow);
+  const wf = el('select', {}, ...wfs.map((s) => el('option', { value: s.id }, `/${s.command}`)));
+  if (w.action?.shortcutId) wf.value = w.action.shortcutId;
+  const once = el('input', { type: 'checkbox', checked: w.once ? true : undefined });
+  const valRow = el('label', { class: 'field' }, el('span', {}, t('watchValue')), val);
+  const taskRow = el('label', { class: 'field' }, el('span', {}, t('watchTask')), task);
+  const wfRow = el('label', { class: 'field' }, el('span', {}, t('watchWf')), wf);
+  const sync = () => { valRow.hidden = cond.value === 'changed'; taskRow.hidden = act.value !== 'task'; wfRow.hidden = act.value !== 'workflow'; };
+  cond.addEventListener('change', sync); act.addEventListener('change', sync); sync();
+  f.append(
+    el('label', { class: 'field' }, el('span', {}, t('name')), name),
+    el('label', { class: 'field' }, el('span', {}, t('watchUrl')), url),
+    el('label', { class: 'field' }, el('span', {}, t('watchSel')), sel, el('small', { class: 'muted' }, t('watchSelHint'))),
+    el('div', { class: 'grid2' }, el('label', { class: 'field' }, el('span', {}, t('watchCond')), cond), valRow),
+    el('div', { class: 'grid2' }, el('label', { class: 'field' }, el('span', {}, t('watchEvery')), every), el('label', { class: 'field' }, el('span', {}, t('watchAction')), act)),
+    taskRow, wfRow,
+    el('label', { class: 'check' }, once, el('span', {}, t('watchOnce'))),
+    el('div', { class: 'row', style: 'justify-content:flex-end' },
+      el('button', { class: 'btn', onclick: () => openStudio('watchers') }, t('cancel')),
+      el('button', { class: 'btn primary', id: 'watchSave', onclick: async () => {
+        try {
+          await call('save_watcher', { watcher: { id: w.id, name: name.value, url: url.value.trim(), selector: sel.value, condition: { type: cond.value, value: val.value }, every: Number(every.value), action: { type: act.value, prompt: task.value, shortcutId: act.value === 'workflow' ? wf.value : '' }, once: once.checked, enabled: w.enabled !== false } });
+          openStudio('watchers');
+        } catch (e) { alert(e.message); }
+      } }, t('save'))),
+  );
+  openDrawer(w.id ? t('edit') : t('watchNew'), f, 'btnStudio');
 }
 
 // Workflow recording with voice narration

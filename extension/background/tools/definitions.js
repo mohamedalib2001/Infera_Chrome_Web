@@ -499,6 +499,27 @@ export const WORK_TOOLS = [
     },
   },
   {
+    name: 'watch_page',
+    description: 'Set up a watcher: from now on, the extension checks a page (or one part of it) in the background every few minutes, without AI cost, and when the condition starts to hold it notifies the user, or runs a task for you with what changed, or runs a saved workflow. Use it when the user asks to watch, monitor, track or be told when something changes, appears, disappears, or a price or number goes below or above a value (e.g. "tell me when this is back in stock", "when the price drops under 300 book it", "watch for new appointments"). First find the exact part with read_page/find and give its CSS selector, so other changes on the page do not trigger it. The user can see, pause and delete watchers in Studio → Watchers.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'The page to watch (full address). Defaults to the page of tabId.' },
+        tabId: { type: 'integer' },
+        selector: { type: 'string', description: 'CSS selector of the part to watch, e.g. "#price" or ".availability". Empty = the whole page.' },
+        condition: { type: 'string', enum: ['changed', 'contains', 'absent', 'below', 'above'], description: 'changed = any change; contains/absent = a text appears/disappears; below/above = the first number in the part goes below/above value.' },
+        value: { type: 'string', description: 'The text for contains/absent, or the number for below/above.' },
+        action: { type: 'string', enum: ['notify', 'task', 'workflow'], description: 'notify = a notification only; task = run "task" with the agent; workflow = run the saved workflow "workflow".' },
+        task: { type: 'string', description: 'For action "task": complete, standalone instructions for what to do then.' },
+        workflow: { type: 'string', description: 'For action "workflow": the command of a saved workflow, without "/".' },
+        every_minutes: { type: 'integer', description: 'How often to check: 5, 15, 30, 60, 180, 360, 720 or 1440 minutes. Default 60.' },
+        once: { type: 'boolean', description: 'Pause the watcher after it fires once.' },
+        name: { type: 'string', description: 'Short name shown to the user.' },
+      },
+      required: ['condition'],
+    },
+  },
+  {
     name: 'delegate_tasks',
     description: 'Run up to 4 independent sub-tasks at the same time, each by a helper agent in its own browser window, and get back each helper\'s final answer. Use it to speed up work that splits into parts that don\'t depend on each other (e.g. collect the price of a product from 4 different shops, read 3 long documents). Give each helper complete, standalone instructions and the page to start on; say exactly what to report back. Helpers can\'t see your conversation, can\'t delegate further, and their windows close when they finish.',
     input_schema: {

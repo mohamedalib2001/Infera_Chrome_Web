@@ -73,6 +73,7 @@ export const FEATURE_SETTING = {
   webResearch: 'webResearch',
   allTabs: 'allTabsAccess',
   workflowImport: 'workflowImport',
+  watchers: 'watchers',
 };
 
 /** The known features the policy turns off (unknown names are ignored). */

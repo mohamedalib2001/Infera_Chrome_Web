@@ -412,6 +412,11 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.url.startsWith('/product')) { // a shop page rendered by JavaScript, its price and stock set by the test
+    const w = globalThis.WATCH || {};
+    res.writeHead(200, { 'content-type': 'text/html' });
+    return res.end(`<!doctype html><meta charset="utf-8"><title>Laptop X</title><div id="app">Loading…</div><script>setTimeout(() => { document.getElementById('app').innerHTML = ${JSON.stringify(`<h1>Laptop X</h1><p>Price: <span id="price">SAR ${w.price ?? '1,349.00'}</span></p><p id="stock">${w.stock ?? 'Sold out'}</p><p id="news">${w.news ?? 'No news'}</p>`)}; }, 300);</script>`);
+  }
   if (req.url.startsWith('/redirect-away')) { res.writeHead(302, { location: `http://localhost:${server.address().port}/test.html?elsewhere` }); return res.end(); }
   if (req.url.startsWith('/login.html')) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(loginHtml); }
   if (req.url.startsWith('/rows.xlsx')) { res.writeHead(200, { 'content-type': 'application/octet-stream', 'access-control-allow-origin': '*' }); return res.end(rowsXlsx); }
@@ -482,7 +487,7 @@ check('long history: summarized on the server at 250k tokens (compaction), outpu
 check('task named for the cost log', decodeURIComponent(requests[0].headers['x-infera-task'] || '') === 'What is on this page?');
 const t0 = requests[0].body.tools;
 check('tools: web search/fetch first, own tools w/ eager streaming, memory, cache_control',
-  t0.length === 38 && t0.some((t) => t.name === 'page_marks') && t0.some((t) => t.name === 'site_guide') && t0.some((t) => t.name === 'code_editor') && t0.some((t) => t.name === 'devtools') && t0.some((t) => t.name === 'task_steps') && t0.some((t) => t.name === 'export_file') && t0.some((t) => t.name === 'delegate_tasks') && t0.some((t) => t.name === 'task_notes') && t0.some((t) => t.name === 'memory_search') && t0[0].type === 'web_search_20260318' && t0[0].response_inclusion === 'excluded' && t0[1].type === 'web_fetch_20260318'
+  t0.length === 39 && t0.some((t) => t.name === 'watch_page') && t0.some((t) => t.name === 'page_marks') && t0.some((t) => t.name === 'site_guide') && t0.some((t) => t.name === 'code_editor') && t0.some((t) => t.name === 'devtools') && t0.some((t) => t.name === 'task_steps') && t0.some((t) => t.name === 'export_file') && t0.some((t) => t.name === 'delegate_tasks') && t0.some((t) => t.name === 'task_notes') && t0.some((t) => t.name === 'memory_search') && t0[0].type === 'web_search_20260318' && t0[0].response_inclusion === 'excluded' && t0[1].type === 'web_fetch_20260318'
   && !t0[0].eager_input_streaming && t0[2].eager_input_streaming === true && t0.some((t) => t.name === 'memory_save') && t0.some((t) => t.name === 'all_tabs') && !!t0.at(-1).cache_control,
   t0.map((t) => t.name || t.type).join(','));
 check('tab context in first user msg', JSON.stringify(requests[0].body.messages[0]).includes('<tab_context>'));
@@ -861,6 +866,54 @@ const roReplay = await sw.evaluate(async ({ base, tabId }) => {
 }, { base, tabId });
 check('read-only site: a fast replay types nothing there and stops without the agent taking over', roReplay.steps === 'done,failed' && /is read-only \(set by you\)/.test(roReplay.note || '') && roReplay.name !== 'Read-only breach' && requests.length === 0, JSON.stringify(roReplay));
 
+// Watchers: checks in the background without the model, fire when the condition starts to hold.
+globalThis.WATCH = { price: '1,349.00', stock: 'Sold out', news: 'No news' };
+const watchApi = (msg) => sw.evaluate(async ({ msg, tabId }) => self.__infera.panelCall((await chrome.tabs.get(tabId)).windowId, msg), { msg, tabId });
+const wPrice = await watchApi({ type: 'save_watcher', watcher: { name: 'Laptop under 1,300', url: `${base}/product`, selector: '#price', condition: { type: 'below', value: '1,300' }, every: 60, action: { type: 'notify' } } });
+const wNews = await watchApi({ type: 'save_watcher', watcher: { name: 'News', url: `${base}/product`, selector: '#news', condition: { type: 'changed' }, every: 15, action: { type: 'notify' } } });
+const wcA = await watchApi({ type: 'check_watcher', id: wPrice.id });
+globalThis.WATCH.price = '1,279.50';
+const wcB = await watchApi({ type: 'check_watcher', id: wPrice.id });
+const wcC = await watchApi({ type: 'check_watcher', id: wPrice.id });
+check('watcher: a number condition reads the part rendered by JavaScript, fires once when it starts to hold, not again while it holds',
+  wcA.status === 'not_met' && !wcA.fired && /1,349/.test(wcA.text) && wcB.status === 'met' && wcB.fired && wcC.status === 'met' && !wcC.fired && wPrice.condition.value === 1300, JSON.stringify({ wcA, wcB, wcC }));
+const wnA = await watchApi({ type: 'check_watcher', id: wNews.id });
+const wnB = await watchApi({ type: 'check_watcher', id: wNews.id });
+globalThis.WATCH.news = 'New model announced';
+const wnC = await watchApi({ type: 'check_watcher', id: wNews.id });
+check('watcher: "changed" sets a baseline first, stays quiet without a change, fires on a change', wnA.status === 'baseline' && !wnA.fired && wnB.status === 'not_met' && !wnB.fired && wnC.fired, JSON.stringify({ wnA, wnB, wnC }));
+const wBad = await watchApi({ type: 'save_watcher', watcher: { url: `${base}/product`, selector: '#nope', condition: { type: 'changed' }, action: { type: 'notify' } } });
+const cBad = await watchApi({ type: 'check_watcher', id: wBad.id });
+const blockedSave = await watchApi({ type: 'save_watcher', watcher: { url: 'https://www.coinbase.com/price', condition: { type: 'changed' } } }).then(() => 'saved', (e) => e.message);
+check('watcher: a missing part is reported, a blocked site cannot be watched', cBad.status === 'error' && /not found/.test(cBad.error) && /blocked/.test(blockedSave), JSON.stringify({ cBad, blockedSave }));
+await watchApi({ type: 'delete_watcher', id: wBad.id });
+// A task watcher: the agent runs with what changed.
+requests.length = 0;
+phase = 'plain';
+const wTask = await watchApi({ type: 'save_watcher', watcher: { name: 'Back in stock', url: `${base}/product`, selector: '#stock', condition: { type: 'contains', value: 'in stock' }, action: { type: 'task', prompt: 'Tell me the price now.' }, once: true } });
+const wtA = await watchApi({ type: 'check_watcher', id: wTask.id });
+globalThis.WATCH.stock = 'In stock — 3 left';
+const wtB = await watchApi({ type: 'check_watcher', id: wTask.id });
+for (let i = 0; i < 50 && !requests.length; i++) await new Promise((r) => setTimeout(r, 200));
+await new Promise((r) => setTimeout(r, 800));
+const wTrig = JSON.stringify(requests[0]?.body.messages[0] || '');
+const wAfter = (await watchApi({ type: 'list_watchers' })).find((w) => w.id === wTask.id);
+check('watcher: a task watcher runs the agent with what changed (before and now), and "only once" pauses it',
+  !wtA.fired && wtB.fired && /Tell me the price now/.test(wTrig) && /watcher_trigger/.test(wTrig) && /Sold out/.test(wTrig) && /In stock/.test(wTrig) && wAfter.enabled === false, JSON.stringify({ wtA, wtB, wTrig: wTrig.slice(0, 200), enabled: wAfter.enabled }));
+phase = 'normal';
+// The agent's wTool: a watcher from the chat, its part checked right away.
+const wTool = await sw.evaluate(async ({ base, tabId }) => {
+  const ctx = { sessionId: 'mcp:watch', kind: 'mcp', mode: 'skip_all_permission_checks', task: 'watch', safetyChecker: false, requestApproval: async () => 'once' };
+  const good = await self.__infera.executeTool('watch_page', { url: `${base}/product`, selector: '#price', condition: 'below', value: '1000', action: 'notify', every_minutes: 30, name: 'Laptop under 1000' }, { ...ctx, toolUseId: 'w1' });
+  const bad = await self.__infera.executeTool('watch_page', { url: `${base}/product`, selector: '#missing', condition: 'changed' }, { ...ctx, toolUseId: 'w2' });
+  const list = (await chrome.storage.local.get('watchers')).watchers;
+  return { good: good.content[0].text, goodErr: !!good.isError, bad: bad.content[0].text, badErr: !!bad.isError, names: list.map((w) => w.name) };
+}, { base, tabId });
+check('watcher: the agent sets one up from the chat (watch_page), reads the part at once, and refuses a wrong part without saving it',
+  !wTool.goodErr && /Right now it reads: "SAR 1,279\.50" \(number: 1279\.5\)/.test(wTool.good) && /does not hold yet/.test(wTool.good) && wTool.badErr && /No watcher was saved/.test(wTool.bad) && wTool.names.includes('Laptop under 1000') && wTool.names.length === 4, JSON.stringify(wTool).slice(0, 500));
+const wActs = await sw.evaluate(async () => (await self.__infera.optionsCall({ type: 'activity_list' })).filter((a) => a.kind === 'watcher').length);
+check('watcher: each firing is in the activity log', wActs === 3, String(wActs));
+
 // Sensitive fields are painted over in every screenshot before it reaches the model.
 const masked = await sw.evaluate(async ({ base, tabId }) => {
   const I = self.__infera;
@@ -1187,6 +1240,13 @@ check('workflow studio: ready-made templates', (await sp.locator('#drawerBody .w
 await sp.locator('#drawerBody .wf .btn.primary').first().click();
 await sp.waitForTimeout(200);
 check('workflow studio: a template opens in the editor', (await sp.locator('#wfSteps .wfe-step').count()) === 5);
+await sp.evaluate(() => document.querySelector('#btnStudio').click());
+await sp.locator('#studio_watchers').click();
+await sp.waitForSelector('.watcher');
+const wCards = await sp.locator('.watcher').count();
+const wText = await sp.locator('.watcher').first().innerText();
+await sp.screenshot({ path: path.join(outDir, 'watchers.png') });
+check('workflow studio: the Watchers tab lists each watcher with its condition, action and last check', wCards === 4 && /below 1300|drops below/.test(await sp.locator('#drawerBody').innerText()) && /Last check/.test(wText), `${wCards} ${wText.slice(0, 200)}`);
 await sp.screenshot({ path: path.join(outDir, 'sidepanel-studio.png') });
 // A finished fast replay (in the panel's own session) ends with the summary card in the panel.
 const spWin = await sp.evaluate(async () => (await chrome.windows.getCurrent()).id);

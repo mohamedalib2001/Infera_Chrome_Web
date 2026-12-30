@@ -20,6 +20,7 @@ import { gif } from '../gif.js';
 import { completeText, validateInput } from '../llm.js';
 import { listShortcuts, findShortcut, saveShortcut } from '../shortcuts.js';
 import { saveTask } from '../scheduler.js';
+import { saveWatcher, probeWatcher, describeCondition, deleteWatcher } from '../watchers.js';
 import { buildFile } from './files.js';
 import { editorScript, pasteScript, devScripts, toHar } from './dev-tools.js';
 import { traceStep, peekTrace } from '../trace.js';
@@ -678,6 +679,29 @@ const impl = {
     const r = await nativeBridge.desktopTask(task, input.context || '');
     if (!r.ok) fail(r.denied ? 'The user declined this request on the desktop.' : r.error || 'Infera Agent Desktop could not run it.');
     return ok(text(`Infera Agent Desktop — ${r.status || 'done'}:\n${r.result || '(no answer)'}`));
+  },
+
+  async watch_page(ctx, input) {
+    let url = input.url;
+    if (!url && input.tabId != null) url = (await resolveTab(ctx, input.tabId)).url;
+    if (!url) fail('Give the url of the page to watch, or the tabId of a tab showing it.');
+    let shortcutId = '';
+    if (input.action === 'workflow') {
+      const sc = await findShortcut({ command: String(input.workflow || '') });
+      if (!sc) fail(`No saved workflow "/${input.workflow}". List the saved workflows with shortcuts_list.`);
+      shortcutId = sc.id;
+    }
+    let w;
+    try {
+      w = await saveWatcher({ name: input.name, url, selector: input.selector, condition: { type: input.condition, value: input.value }, action: { type: input.action || 'notify', prompt: input.task, shortcutId }, every: input.every_minutes, once: input.once });
+    } catch (e) { fail(e.message); }
+    // Read it once now, so a wrong selector is caught while the user is here.
+    const p = await probeWatcher(w).catch((e) => ({ error: e.message }));
+    if (p.error || (w.selector && !p.found)) {
+      await deleteWatcher(w.id);
+      fail(p.error || `The part "${w.selector}" is not on ${w.url}. Find the right selector with read_page or find and try again. No watcher was saved.`);
+    }
+    return ok(text(`Watcher saved: "${w.name}" checks ${w.url}${w.selector ? ` (${w.selector})` : ''} every ${w.every} minutes, ${describeCondition(w.condition)}, then ${w.action.type === 'notify' ? 'notifies the user' : w.action.type === 'task' ? 'runs the task' : 'runs the workflow'}${w.once ? ' once' : ''}.\nRight now it reads: "${p.text}"${p.number != null ? ` (number: ${p.number})` : ''}${w.condition.type !== 'changed' ? ` — the condition ${p.met ? 'already holds, so it will fire at the first check' : 'does not hold yet'}` : ''}.\nIt runs in the background without AI cost. The user can pause or delete it in Studio → Watchers.`));
   },
 
   async skill_save(ctx, input) {
