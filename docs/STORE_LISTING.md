@@ -48,7 +48,7 @@ Safety first
 • Page content is treated as untrusted data, and hidden text is removed to resist prompt-injection
 • Password, card, one-time-code and ID fields are painted over in every screenshot before it leaves your browser
 • A recorded workflow acts only on the sites it was recorded on
-• An activity log of every action and approval, kept on your device and exportable as CSV
+• A tamper-evident activity log of every action and approval: each entry is sealed with a fingerprint, so any later change is detected; kept on your device and exportable as CSV
 • For organizations: IT admins set rules through Chrome policy (Google Admin) — blocked sites, features turned off, a required reviewer, and the activity log sent to the company's own audit server
 
 Works in Arabic and English (right to left), with dark, light and system themes.
@@ -81,7 +81,7 @@ Infera Agent is developed and operated by Infera Engine Ltd, registered in Engla
 • محتوى الصفحات يُعامَل كبيانات غير موثوقة، والنصوص المخفية تُحذف لمقاومة حقن التعليمات
 • حقول كلمات المرور والبطاقات ورموز التحقق والهوية تُغطّى في كل لقطة شاشة قبل أن تغادر متصفحك
 • سير العمل المسجَّل لا يعمل إلا على المواقع التي سُجِّل عليها
-• سجل نشاط لكل إجراء وموافقة، محفوظ على جهازك وقابل للتصدير CSV
+• سجل نشاط لكل إجراء وموافقة لا يمكن التلاعب به دون كشفه: كل إدخال مختوم ببصمة رقمية، فيُكشف أي تعديل لاحق؛ محفوظ على جهازك وقابل للتصدير CSV
 • للمؤسسات: يضبط مسؤول تقنية المعلومات القواعد عبر سياسات Chrome (Google Admin) — مواقع محظورة، وميزات متوقفة، ومراجع إلزامي، وإرسال سجل النشاط إلى خادم التدقيق الخاص بالشركة
 
 يعمل بالعربية والإنجليزية، مع الوضع الفاتح والداكن.
