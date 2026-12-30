@@ -43,6 +43,7 @@ Sign in with your inferaagent.com account (password, Google or SSO). No API keys
 Safety first
 • You choose how it works: approve every action, approve a plan, or let an independent safety checker review each action
 • Banking, trading, crypto and other high-risk sites are blocked by default
+• Read-only sites: let the agent look things up in your CRM or accounting system without ever changing anything there
 • Purchases, payments, account creation, card numbers and IDs are never handled by the agent
 • Downloads and sign-in approvals always ask you first
 • Page content is treated as untrusted data, and hidden text is removed to resist prompt-injection
@@ -76,6 +77,7 @@ Infera Agent is developed and operated by Infera Engine Ltd, registered in Engla
 الأمان أولًا
 • أنت تختار طريقة العمل: موافقة على كل إجراء، أو على خطة، أو فاحص أمان مستقل يراجع كل إجراء
 • مواقع البنوك والتداول والعملات المشفرة وغيرها من المواقع عالية الخطورة محظورة افتراضيًا
+• مواقع للقراءة فقط: يبحث الوكيل في نظام العملاء أو المحاسبة دون أن يغيّر فيه شيئًا أبدًا
 • الوكيل لا يجري مشتريات أو مدفوعات ولا ينشئ حسابات ولا يتعامل مع أرقام البطاقات أو الهويات
 • التنزيلات وموافقات تسجيل الدخول تطلب إذنك دائمًا
 • محتوى الصفحات يُعامَل كبيانات غير موثوقة، والنصوص المخفية تُحذف لمقاومة حقن التعليمات

@@ -61,7 +61,7 @@ entries, and expects any `2xx` answer:
 ```json
 {
   "source": "infera-agent-web",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "extensionId": "nablmcconmoblabfpbcfaplmbijmgdjc",
   "user": "the Infera Agent account email, when signed in",
   "rows": [
