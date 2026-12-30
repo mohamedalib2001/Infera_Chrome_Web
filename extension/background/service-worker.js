@@ -23,7 +23,7 @@ import { listMemory, forgetMemory, clearMemory } from './memory.js';
 import { listServers, saveServer, deleteServer } from './remote-mcp.js';
 import { routeTask, routeStats, MODE_IDS } from './router.js';
 import { replay, replayPlan, stepTitle, toPlaywright, workflowScope } from './replay.js';
-import { logActivity, listActivity, clearActivity, activityCsv, sendAudit, auditTarget } from './activity.js';
+import { logActivity, listActivity, clearActivity, activityCsv, sendAudit, auditTarget, verifyActivity } from './activity.js';
 
 // ---------------- session registry ----------------
 const sessions = new Map();        // sessionId -> AgentSession
@@ -447,6 +447,7 @@ async function handleMessage(msg, sender) {
     case 'activity_list': return (await listActivity()).slice(-(Number(msg.limit) || 5000));
     case 'activity_csv': return activityCsv(await listActivity());
     case 'audit_status': { const p = await getManagedPolicy(); return { url: auditTarget(p), ...(await sendAudit()) }; }
+    case 'activity_verify': return verifyActivity();
     case 'activity_clear': await clearActivity(); return [];
     case 'list_permissions': return permissions.list();
     case 'revoke_permission': await permissions.revoke(msg.id); return permissions.list();

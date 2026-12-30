@@ -57,3 +57,7 @@ pre.cmd { background: var(--bg-2); border: 1px solid var(--border); padding: 10p
 .policy-table th { text-align: start; font-weight: 600; padding: 6px 12px 6px 0; vertical-align: top; white-space: nowrap; width: 1%; }
 .policy-table td { padding: 6px 0; word-break: break-all; }
 .policy-table tr + tr { border-top: 1px solid var(--line, rgba(127,127,127,.2)); }
+.chain-verdict { margin: 10px 0 0; font-size: 13px; }
+.chain-verdict:empty { display: none; }
+.chain-verdict.ok { color: var(--ok, #2fbf71); }
+.chain-verdict.bad { color: var(--danger, #e5484d); font-weight: 600; }

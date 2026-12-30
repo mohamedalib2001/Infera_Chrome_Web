@@ -58,12 +58,13 @@ entries, and expects any `2xx` answer:
 ```json
 {
   "source": "infera-agent-web",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "extensionId": "nablmcconmoblabfpbcfaplmbijmgdjc",
   "user": "the Infera Agent account email, when signed in",
   "rows": [
     { "time": "2026-12-30T10:15:02.120Z", "at": 1798625702120, "task": "Download the invoices",
-      "kind": "tool", "action": "navigate", "site": "portal.example.com", "result": "ok", "detail": "" }
+      "kind": "tool", "action": "navigate", "site": "portal.example.com", "result": "ok", "detail": "",
+      "seq": 1287, "prev": "9f2c…", "hash": "41ab…" }
   ]
 }
 ```
@@ -72,3 +73,20 @@ entries, and expects any `2xx` answer:
 `replay` (a step of a fast replay). While the endpoint is unreachable, entries wait in the browser
 (up to 5,000) and are retried every minute. Only entries made after the policy is set are sent.
 The endpoint must be `https://`. Your organization is the controller of the data it receives.
+
+## Tamper evidence
+
+Every entry is sealed when it is recorded: `hash` is the SHA-256 of the entry's fields
+(`seq`, `at`, `task`, `kind`, `action`, `site`, `result`, `detail`) and of the previous entry's
+`hash` (`prev`), as computed in `extension/lib/chain.js`. An entry edited, removed or reordered
+afterwards breaks the chain:
+
+* **In the browser:** Settings → Activity log → **Verify** says whether the log is intact, or which
+  entry was changed or where entries are missing.
+* **In an export:** `node scripts/verify-activity.mjs infera-activity-2026-12-30.csv` checks a CSV
+  exported from Settings (exit code 0 = intact, 1 = changed).
+* **On your audit server:** each batch carries `seq`, `prev` and `hash`, so the server can check that
+  `prev` equals the previous entry's `hash` and that `seq` has no gaps between batches.
+
+The oldest entries leave the browser's copy after 5,000 (and when the person clears it); the chain
+goes on from the last entry, so the sequence numbers continue and the next entries still verify.

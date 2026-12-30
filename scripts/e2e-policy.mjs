@@ -101,9 +101,10 @@ try {
   check('audit: entries wait in the browser while the endpoint is down', first === 3 && auditCalls === 1 && received.length === 0, `waiting=${first} calls=${auditCalls}`);
   const second = await sw.evaluate(() => self.__infera.sendAudit());
   const batch = received[0];
-  check('audit: sent once the endpoint is back, as one JSON batch, then the queue is empty',
+  check('audit: sent once the endpoint is back, as one JSON batch with the chain fingerprints, then the queue is empty',
     second.sent === 3 && second.waiting === 0 && received.length === 1 && batch.source === 'infera-agent-web' && batch.extensionId === extId
-      && batch.rows.map((r) => r.action).join() === 'navigate,click,type' && batch.rows.every((r) => /^\d{4}-\d\d-\d\dT/.test(r.time)), JSON.stringify(second));
+      && batch.rows.map((r) => r.action).join() === 'navigate,click,type' && batch.rows.every((r) => /^\d{4}-\d\d-\d\dT/.test(r.time))
+      && batch.rows.every((r, i) => /^[0-9a-f]{64}$/.test(r.hash) && (i === 0 || r.prev === batch.rows[i - 1].hash)), JSON.stringify(second));
 
   // The settings page: a readable policy card, locked settings, voice off.
   const op = await ctx.newPage();

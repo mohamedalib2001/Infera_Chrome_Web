@@ -5,9 +5,11 @@
 // 5,000) while the endpoint is unreachable and go with the next batch.
 import { getLocal, setLocal, getManagedPolicy } from './storage.js';
 import { STORAGE_KEYS } from './constants.js';
+import { seal, verify } from '../lib/chain.js';
 
 const KEY = 'activityLog';
 const OUTBOX = 'activityOutbox';
+const HEAD = 'activityHead'; // {seq, hash} of the newest entry: the chain goes on after a clear
 const MAX = 5000;
 const BATCH = 500;
 let pending = [];
@@ -20,10 +22,19 @@ export function logActivity(e) {
   timer = setTimeout(flush, 800);
 }
 
-export async function flush() {
+// One write at a time, so two flushes never take the same sequence number.
+let writing = Promise.resolve();
+export function flush() {
+  writing = writing.then(write, write);
+  return writing;
+}
+
+async function write() {
   if (pending.length) {
-    const add = pending;
+    const raw = pending;
     pending = [];
+    const add = await seal(raw, await getLocal(HEAD, null));
+    await setLocal(HEAD, { seq: add.at(-1).seq, hash: add.at(-1).hash });
     const all = await getLocal(KEY, []);
     await setLocal(KEY, [...all, ...add].slice(-MAX));
     if (auditTarget(await getManagedPolicy())) {
@@ -88,9 +99,14 @@ export async function clearActivity() {
   await setLocal(KEY, []);
 }
 
-/** CSV with a byte-order mark so Excel opens Arabic correctly. */
+/** Checks the hash chain of the log kept in this browser. */
+export async function verifyActivity() {
+  return verify(await listActivity());
+}
+
+/** CSV with a byte-order mark so Excel opens Arabic correctly; seq, prev and hash let anyone verify it. */
 export function activityCsv(rows) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['time', 'task', 'kind', 'action', 'site', 'result', 'detail'];
-  return `﻿${[head.join(','), ...rows.map((r) => [new Date(r.at).toISOString(), r.task, r.kind, r.action, r.site, r.result, r.detail].map(esc).join(','))].join('\n')}`;
+  const head = ['time', 'task', 'kind', 'action', 'site', 'result', 'detail', 'seq', 'prev', 'hash'];
+  return `﻿${[head.join(','), ...rows.map((r) => [new Date(r.at).toISOString(), r.task, r.kind, r.action, r.site, r.result, r.detail, r.seq, r.prev, r.hash].map(esc).join(','))].join('\n')}`;
 }

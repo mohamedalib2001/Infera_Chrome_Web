@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1436,6 +1437,37 @@ const act = await sw.evaluate(async () => {
 check('activity log: tool steps, replays and approvals recorded, exported as CSV', act.n > 5 && act.ok && act.kinds.includes('tool') && act.kinds.includes('replay')
   && act.csv.startsWith('\uFEFFtime,task,kind,action,site,result,detail'), JSON.stringify(act));
 check('activity log: shown in settings with export and clear', (await op.locator('#activity').count()) === 1 && (await op.locator('#activityExport').count()) === 1, String(await op.locator('#activity').count()));
+// Tamper evidence: the log verifies; an edited or removed entry is reported; an exported CSV verifies on its own.
+const chain = await sw.evaluate(async () => {
+  const I = self.__infera;
+  const ok = await I.optionsCall({ type: 'activity_verify' });
+  const csv = await I.optionsCall({ type: 'activity_csv' });
+  const { activityLog } = await chrome.storage.local.get('activityLog');
+  const i = Math.floor(activityLog.length / 2);
+  await chrome.storage.local.set({ activityLog: activityLog.map((r, k) => (k === i ? { ...r, result: 'error' === r.result ? 'ok' : 'error' } : r)) });
+  const changed = await I.optionsCall({ type: 'activity_verify' });
+  await chrome.storage.local.set({ activityLog: activityLog.filter((_, k) => k !== i) });
+  const missing = await I.optionsCall({ type: 'activity_verify' });
+  await chrome.storage.local.set({ activityLog });
+  return { ok, csv, changed, missing, seq: activityLog[i].seq, n: activityLog.length };
+});
+check('activity log: sealed entries verify; an edited entry and a removed entry are each reported at the right place',
+  chain.ok.ok && chain.ok.checked === chain.n && chain.changed.reason === 'changed' && chain.changed.brokenAt === chain.seq && chain.missing.reason === 'missing' && chain.missing.brokenAt === chain.seq,
+  JSON.stringify({ ok: chain.ok, changed: chain.changed, missing: chain.missing, seq: chain.seq }));
+const csvFile = path.join(outDir, 'activity.csv');
+fs.writeFileSync(csvFile, chain.csv);
+const verifyCsv = (f) => { try { return { code: 0, out: execFileSync('node', [path.join(root, 'verify-activity.mjs'), f], { encoding: 'utf8' }) }; } catch (e) { return { code: e.status, out: e.stdout }; } };
+const vGood = verifyCsv(csvFile);
+const lines = chain.csv.split('\n');
+const k = Math.floor(lines.length / 2);
+lines[k] = lines[k].replace(/"(ok|error)"/, (m, r) => (r === 'ok' ? '"error"' : '"ok"'));
+fs.writeFileSync(path.join(outDir, 'activity-edited.csv'), lines.join('\n'));
+const vBad = verifyCsv(path.join(outDir, 'activity-edited.csv'));
+check('activity log: the exported CSV verifies with scripts/verify-activity.mjs, and an edited copy fails', vGood.code === 0 && /^Intact/.test(vGood.out) && vBad.code === 1 && /was changed/.test(vBad.out), `${vGood.out} | ${vBad.out}`);
+await op.reload();
+await op.locator('#activityVerify').click();
+await op.waitForFunction(() => document.querySelector('#activityVerdict')?.textContent);
+check('activity log: the Verify button in Settings says the log is intact', /^Intact: \d+ entries/.test(await op.locator('#activityVerdict').innerText()), await op.locator('#activityVerdict').innerText());
 const sys0 = JSON.stringify(requests.length ? requests[0].body.system : '');
 check('agent knows its company: Infera Engine Ltd, England and Wales, no. 17520775', /Infera Engine Ltd/.test(sys0) && /17520775/.test(sys0), sys0.slice(0, 200));
 
