@@ -134,6 +134,33 @@ const results = await sw.evaluate(async (pageUrl) => {
   raw.push({ action: 'allow', createdAt: Date.now(), duration: 'always', id: 'forged', scope: { netloc: 'evil.com', type: 'netloc' } });
   await chrome.storage.local.set({ permissionStorage: raw });
   out.push({ label: 'forged entry rejected', ok: !(await I.permissions.hasAlways('evil.com', 'CLICK')), text: '' });
+  // Read-only sites: reading and moving around work; nothing that changes data does, and the page is untouched.
+  const pageState = async () => (await I.executeTool('javascript_tool', { action: 'javascript_exec', tabId, text: 'JSON.stringify([document.getElementById("notes").value, document.getElementById("name").value, document.getElementById("agree").checked, document.getElementById("out").textContent])' }, { ...ctx, toolUseId: `ps${++n}` })).content[0].text;
+  const roBefore = await pageState();
+  await I.updateSettings({ readOnlySites: ['127.0.0.1'] });
+  await run('get_page_text', { tabId }, 'read-only: read the page text');
+  await run('read_page', { tabId, filter: 'interactive' }, 'read-only: read the page structure');
+  await run('computer', { action: 'scroll', tabId, coordinate: [400, 300], scroll_direction: 'down', scroll_amount: 3 }, 'read-only: scroll');
+  await run('computer', { action: 'key', tabId, text: 'PageUp' }, 'read-only: navigation key');
+  await run('computer', { action: 'hover', tabId, ref: buyRef }, 'read-only: hover');
+  await run('computer', { action: 'left_click', tabId, ref: colorRef }, 'read-only: click a dropdown to look at it');
+  const blocked = [
+    ['computer', { action: 'type', tabId, ref: notesRef, text: 'changed' }, 'type'],
+    ['computer', { action: 'type', tabId, ref: goRef, text: 'x' }, 'type aimed at "Submit order" (no focusing click)'],
+    ['form_input', { tabId, ref: nameRef, value: 'Changed' }, 'form field'],
+    ['computer', { action: 'left_click', tabId, ref: goRef }, '"Submit order"'],
+    ['computer', { action: 'left_click', tabId, ref: agreeRef }, 'checkbox'],
+    ['computer', { action: 'key', tabId, text: 'Enter' }, 'Enter key'],
+    ['javascript_tool', { action: 'javascript_exec', tabId, text: 'document.title = "changed"' }, 'script'],
+  ];
+  for (const [name, input, what] of blocked) {
+    const { r, text: t } = await run(name, input, `read-only: ${what} refused [expect error]`);
+    if (!/127\.0\.0\.1 is read-only \(set by you\)/.test(t)) out.push({ label: `read-only: ${what} refused for the read-only reason`, ok: false, text: t });
+    void r;
+  }
+  await I.updateSettings({ readOnlySites: [] });
+  const roAfter = await pageState();
+  out.push({ label: 'read-only: the page was not changed', ok: roBefore === roAfter, text: `${roBefore} → ${roAfter}` });
   return out;
 }, url);
 

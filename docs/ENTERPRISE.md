@@ -14,6 +14,7 @@ cannot change them. They apply together with the team rules set in the Infera Ag
 | `enabled` | boolean | `false` turns the browser agent off. |
 | `allowlist` | list of domains | The agent works only on these sites (empty = all). |
 | `blocklist` | list of domains | The agent never opens these sites. |
+| `readOnlySites` | list of domains | The agent may open, read and move around in these sites (subdomains included), but not type, fill in forms, upload, run scripts, drag, or press controls that save, send, delete or otherwise change data. Fast replays stop there too. People can add their own read-only sites in Settings; yours are shown there and cannot be removed. |
 | `defaultPermissionMode` | `ask`, `auto`, `follow_a_plan` | The approval mode new tasks start in. |
 | `disableSkipAllApprovals` | boolean | Removes the "skip all approvals" mode. |
 | `disabledFeatures` | list | Turns features off for everyone: `voice`, `remoteTasks` (tasks sent from the account to this browser), `helpers` (parallel helper agents), `devtools`, `memory`, `webResearch`, `allTabs` (whole-browser access), `workflowImport`. Unknown names are ignored and shown as such in Settings, so a typo does not cancel the rest. |
@@ -33,6 +34,7 @@ extension → Policy for extensions:
 ```json
 {
   "blocklist": { "Value": ["bank.example.com"] },
+  "readOnlySites": { "Value": ["crm.example.com", "erp.example.com"] },
   "disabledFeatures": { "Value": ["voice", "remoteTasks"] },
   "requireReviewer": { "Value": true },
   "auditUrl": { "Value": "https://siem.example.com/infera-agent" }
@@ -44,6 +46,7 @@ On Linux, the same rules as a file in `/etc/opt/chrome/policies/managed/infera.j
 ```json
 { "3rdparty": { "extensions": { "nablmcconmoblabfpbcfaplmbijmgdjc": {
   "blocklist": ["bank.example.com"],
+  "readOnlySites": ["crm.example.com", "erp.example.com"],
   "disabledFeatures": ["voice", "remoteTasks"],
   "requireReviewer": true,
   "auditUrl": "https://siem.example.com/infera-agent"

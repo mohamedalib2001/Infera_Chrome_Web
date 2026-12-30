@@ -4,6 +4,7 @@
     "enabled": { "type": "boolean", "title": "Enable Infera Agent for the organization", "description": "When false the agent refuses to run." },
     "allowlist": { "type": "array", "items": { "type": "string" }, "title": "Only these domains may be used by the agent (empty = all)" },
     "blocklist": { "type": "array", "items": { "type": "string" }, "title": "Domains that are always blocked" },
+    "readOnlySites": { "type": "array", "items": { "type": "string" }, "title": "Read-only domains", "description": "The agent may read these sites and move around in them, but not type, fill in forms, upload, run scripts or press controls that save, send or delete." },
     "defaultPermissionMode": { "type": "string", "enum": ["ask", "auto", "follow_a_plan", "skip_all_permission_checks"], "title": "Default permission mode" },
     "disableSkipAllApprovals": { "type": "boolean", "title": "Hide the 'Skip all approvals' mode" },
     "relayUrl": { "type": "string", "title": "Cloud bridge relay URL (wss://)" },

@@ -33,7 +33,7 @@ const FORCE_PROMPT_PATTERNS = [
 
 const cache = new Map(); // host -> {result, at}
 
-function hostMatches(host, pattern) {
+export function hostMatches(host, pattern) {
   pattern = pattern.trim().toLowerCase().replace(/^\*\./, '');
   if (!pattern) return false;
   return host === pattern || host.endsWith('.' + pattern);

@@ -18,6 +18,7 @@ import { spentToday } from './spend.js';
 import { overlay } from './page.js';
 import { executeTool } from './tools/executor.js';
 import { buildFile } from './tools/files.js';
+import { readOnlyBlock } from './read-only.js';
 import { ACCOUNT_ALARM, orgPolicy, refreshOrgPolicy, pollAccountTasks } from './account-sync.js';
 import { listMemory, forgetMemory, clearMemory } from './memory.js';
 import { listServers, saveServer, deleteServer } from './remote-mcp.js';
@@ -598,5 +599,5 @@ self.__infera = {
   // A settings-page message (tests).
   optionsCall: (msg) => handleMessage(msg, {}),
   accountTick: () => accountTick(),
-  logActivity, sendAudit,
+  logActivity, sendAudit, readOnlyBlock,
 };

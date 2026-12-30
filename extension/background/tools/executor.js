@@ -14,6 +14,7 @@ import { tabGroups } from '../tab-groups.js';
 import { permissions } from '../permissions.js';
 import { classifyUrl, isBlockedCategory, isRestrictedUrl, blockedPageUrl } from '../domain-safety.js';
 import { safetyCheck, hardBlockReason, forcedConfirmation, sensitiveInputBlock } from '../safety.js';
+import { readOnlyBlock } from '../read-only.js';
 import { callPage, ensureInjected, overlay, waitForLoad } from '../page.js';
 import { gif } from '../gif.js';
 import { completeText, validateInput } from '../llm.js';
@@ -87,6 +88,12 @@ async function authorize(ctx, tab, type, description, extra = {}) {
   const url = tab.url || '';
   const netloc = safeHost(url) || url;
   const c = await checkDomain(url);
+  // Read-only sites: reading and moving around only (extra.op names the operation; null = harmless).
+  const op = 'op' in extra ? extra.op : ({ [P.TYPE]: 'type', [P.UPLOAD_IMAGE]: 'upload', [P.CLICK]: 'click' })[type];
+  if (op) {
+    const ro = await readOnlyBlock(netloc, op, { target: extra.target, keys: extra.keys });
+    if (ro) fail(ro);
+  }
   // Page-initiated cross-domain transition since the agent last acted here?
   const prev = lastHost.get(tab.id);
   if (prev && netloc && prev !== netloc && type !== P.NAVIGATE) {
@@ -306,7 +313,7 @@ const impl = {
       case 'hold_key': {
         if (!input.text) fail('hold_key requires "text".');
         const s = Math.min(WAIT_MAX_SECONDS, Math.max(0, Number(input.duration ?? 1)));
-        const netloc = await authorize(ctx, tab, P.TYPE, `Hold ${input.text} for ${s}s on ${tab.title || tab.url}`);
+        const netloc = await authorize(ctx, tab, P.TYPE, `Hold ${input.text} for ${s}s on ${tab.title || tab.url}`, { op: 'key', keys: input.text });
         await reverify(tabId, netloc);
         await cdp.holdKey(tabId, input.text, s * 1000);
         return ok(text(`Held ${input.text} for ${s}s.`));
@@ -323,7 +330,7 @@ const impl = {
         }
         const forceReason = a === 'hover' ? null : forcedConfirmation({ url: tab.url, target: t.desc, typing: false });
         const what = t.desc?.name ? `"${t.desc.name}" (${t.desc.role})` : t.label;
-        const netloc = await authorize(ctx, tab, P.CLICK, `${a.replace('_', ' ')} on ${what} at ${tab.title || tab.url}`, { forceReason, target: t.desc });
+        const netloc = await authorize(ctx, tab, P.CLICK, `${a.replace('_', ' ')} on ${what} at ${tab.title || tab.url}`, { forceReason, target: t.desc, ...(a === 'hover' ? { op: null } : {}) });
         await reverify(tabId, netloc);
         const refPt = await cdp.toRef(tabId, t.css);
         gif.annotateLast(tabId, { type: a === 'hover' ? 'hover' : 'click', coordinate: refPt, label: `${a.replace('_', ' ')}${t.desc?.name ? ': ' + t.desc.name.slice(0, 40) : ''}` });
@@ -344,7 +351,7 @@ const impl = {
         if (!input.start_coordinate || !input.coordinate) fail('left_click_drag requires start_coordinate and coordinate.');
         const s = await cdp.toCss(tabId, input.start_coordinate);
         const e = await cdp.toCss(tabId, input.coordinate);
-        const netloc = await authorize(ctx, tab, P.CLICK, `Drag from (${input.start_coordinate}) to (${input.coordinate}) on ${tab.title || tab.url}`);
+        const netloc = await authorize(ctx, tab, P.CLICK, `Drag from (${input.start_coordinate}) to (${input.coordinate}) on ${tab.title || tab.url}`, { op: 'drag' });
         await reverify(tabId, netloc);
         gif.annotateLast(tabId, { type: 'drag', start: input.start_coordinate, coordinate: input.coordinate, label: 'Drag' });
         await withOverlayHidden(tabId, () => cdp.drag(tabId, s, e, mods));
@@ -354,6 +361,9 @@ const impl = {
       }
       case 'type': {
         if (typeof input.text !== 'string') fail('type requires "text".');
+        // Before the focusing click: on a read-only site that click must not happen either.
+        const roType = await readOnlyBlock(safeHost(tab.url), 'type');
+        if (roType) fail(roType);
         if (input.ref || input.coordinate) {
           const t = await targetFromInput(tabId, input);
           await cdp.click(tabId, t.css[0], t.css[1]);
@@ -378,7 +388,7 @@ const impl = {
           if (/^(ctrl|cmd|meta|command)\+(=|-|0|plus|minus)$/i.test(c)) fail('Browser zoom shortcuts are not supported. Use computer action "zoom" to inspect a region.');
         }
         const repeat = Math.min(KEY_REPEAT_MAX, Math.max(1, input.repeat ?? 1));
-        const netloc = await authorize(ctx, tab, P.TYPE, `Press ${input.text}${repeat > 1 ? ` ×${repeat}` : ''} on ${tab.title || tab.url}`);
+        const netloc = await authorize(ctx, tab, P.TYPE, `Press ${input.text}${repeat > 1 ? ` ×${repeat}` : ''} on ${tab.title || tab.url}`, { op: 'key', keys: input.text });
         await reverify(tabId, netloc);
         gif.annotateLast(tabId, { type: 'key', label: `Key: ${input.text}` });
         for (let i = 0; i < repeat; i++) for (const c of combos) await cdp.pressCombo(tabId, c, mods);
@@ -447,7 +457,7 @@ const impl = {
     if (sb) fail(sb);
     const forceReason = forcedConfirmation({ url: tab.url, target: desc, typing: true });
     const shown = desc.sensitive ? '••••' : JSON.stringify(input.value).slice(0, 80);
-    const netloc = await authorize(ctx, tab, P.CLICK, `Set ${desc.name ? `"${desc.name}"` : input.ref} to ${shown} on ${tab.title || tab.url}`, { forceReason, target: desc });
+    const netloc = await authorize(ctx, tab, P.CLICK, `Set ${desc.name ? `"${desc.name}"` : input.ref} to ${shown} on ${tab.title || tab.url}`, { forceReason, target: desc, op: 'form' });
     await reverify(tab.id, netloc);
     const r = await callPage(tab.id, '__inferaFormInput', input.ref, input.value);
     if (!r?.ok) fail(r?.error || 'form_input failed');
@@ -470,7 +480,7 @@ const impl = {
   async javascript_tool(ctx, input) {
     if (input.action !== 'javascript_exec') fail('action must be "javascript_exec".');
     const tab = await resolveTab(ctx, input.tabId);
-    const netloc = await authorize(ctx, tab, P.CLICK, `Run JavaScript on ${tab.title || tab.url}:\n${String(input.text).slice(0, 400)}`);
+    const netloc = await authorize(ctx, tab, P.CLICK, `Run JavaScript on ${tab.title || tab.url}:\n${String(input.text).slice(0, 400)}`, { op: 'script' });
     await reverify(tab.id, netloc);
     const r = await cdp.evaluate(tab.id, input.text);
     let out;
@@ -738,7 +748,7 @@ const impl = {
     const writing = ['write', 'replace', 'insert'].includes(act);
     if (!['list', 'read', 'write', 'replace', 'insert'].includes(act)) fail('action must be list, read, write, replace or insert.');
     const netloc = await authorize(ctx, tab, writing ? P.CLICK : P.READ_PAGE_CONTENT,
-      writing ? `Edit the code in the editor on ${tab.title || tab.url} (${act})` : `Read the code editors on ${tab.title || tab.url}`);
+      writing ? `Edit the code in the editor on ${tab.title || tab.url} (${act})` : `Read the code editors on ${tab.title || tab.url}`, writing ? { op: 'editor' } : {});
     if (writing) await reverify(tab.id, netloc);
     // The page and its same-origin frames first, then each cross-site frame (its own process).
     const evalIn = async (session, op, a) => (session ? cdp.evaluateIn(tab.id, session, editorScript(op, a)) : cdp.evaluate(tab.id, editorScript(op, a))).then((x) => x.value);

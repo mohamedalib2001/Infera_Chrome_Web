@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS = {
   notifications: true,
   sound: true,
   userBlocklist: [],
+  readOnlySites: [],   // sites the agent may read but not change (also set by the organization's policy)
   relayUrl: '',
   relayEnabled: false,
   remoteDomainClassifier: '', // optional URL template, e.g. https://api.infera.ai/domain_info?domain={domain}

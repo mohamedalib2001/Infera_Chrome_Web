@@ -6,6 +6,7 @@ import { cdp } from './cdp.js';
 import { waitForLoad, overlay } from './page.js';
 import { classifyUrl, isBlockedCategory, isRestrictedUrl } from './domain-safety.js';
 import { hardBlockReason, forcedConfirmation } from './safety.js';
+import { readOnlyBlock } from './read-only.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAX_STEPS = 300;
@@ -127,7 +128,8 @@ export async function replay(sc, { tabId, values = {}, signal, onStep = () => {}
         return { ok: false, done: i, failedAt: i, reason, outOfScope: true };
       }
       const fault = await runStep(tabId, s, subst, i === 0).catch((e) => e.message);
-      if (fault) { onStep(i, 'fail', fault); return { ok: false, done: i, failedAt: i, reason: fault }; }
+      // A read-only site stops the replay for good, as an out-of-scope site does: the agent could not do the step either.
+      if (fault) { onStep(i, 'fail', fault); return { ok: false, done: i, failedAt: i, reason: fault, ...(/ is read-only \(set by /.test(fault) ? { outOfScope: true } : {}) }; }
       onStep(i, 'done');
       await sleep(350); // let the page react before the next step
     }
@@ -167,6 +169,11 @@ async function runStep(tabId, s, subst, first) {
   }
   const blocked = await safeTarget(tab.url);
   if (blocked) return blocked;
+  // Read-only sites: a replay changes nothing there either.
+  const host = (() => { try { return new URL(tab.url).hostname; } catch { return ''; } })();
+  const ro = await readOnlyBlock(host, { key: 'key', click: 'click', type: 'type', select: 'form', toggle: 'form' }[s.action] || 'type',
+    { keys: s.value, target: { name: s.target?.name || '', role: s.target?.role || '', type: s.target?.type || '', tag: s.target?.tag || '' } });
+  if (ro) return ro;
   if (s.action === 'key') {
     await cdp.pressCombo(tabId, String(s.value).replace(/^cmd\+/, 'meta+'));
     return '';

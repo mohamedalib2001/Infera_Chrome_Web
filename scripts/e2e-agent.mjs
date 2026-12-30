@@ -842,6 +842,25 @@ const scoped = await sw.evaluate(async ({ base, tabId }) => {
 }, { base, tabId });
 check('workflow scope: a replay never acts outside the sites it was recorded on, and the agent does not take over', scoped.steps === 'done,failed' && /works only on 127\.0\.0\.1/.test(scoped.note) && requests.length === 0 && JSON.stringify(scoped.scope) === '["127.0.0.1"]', JSON.stringify(scoped));
 
+// Read-only sites: a fast replay opens the page but types nothing there, and the agent does not take over.
+requests.length = 0;
+const roReplay = await sw.evaluate(async ({ base, tabId }) => {
+  const I = self.__infera;
+  const win = (await chrome.tabs.get(tabId)).windowId;
+  await I.updateSettings({ readOnlySites: ['127.0.0.1'] });
+  const sc = await I.panelCall(win, { type: 'save_shortcut', shortcut: { command: 'ro-flow', prompt: 'Fill the name', isWorkflow: true, recorded: [{ action: 'navigate', url: `${base}/test.html` }, { action: 'type', value: 'Read-only breach', url: `${base}/test.html`, target: { tag: 'input', name: 'Full name', selector: '#name' } }] } });
+  await I.panelCall(win, { type: 'new_chat' });
+  const s = await I.sessionForWindow(win);
+  await chrome.tabs.update(tabId, { active: true });
+  await I.panelCall(win, { type: 'replay_workflow', id: sc.id });
+  for (let i = 0; i < 60 && !s.steps.some((x) => x.status === 'failed'); i++) await new Promise((r) => setTimeout(r, 200));
+  await new Promise((r) => setTimeout(r, 500));
+  const name = (await chrome.scripting.executeScript({ target: { tabId }, func: () => document.getElementById('name').value }))[0].result;
+  await I.updateSettings({ readOnlySites: [] });
+  return { steps: s.steps.map((x) => x.status).join(','), note: s.steps[1]?.note, name };
+}, { base, tabId });
+check('read-only site: a fast replay types nothing there and stops without the agent taking over', roReplay.steps === 'done,failed' && /is read-only \(set by you\)/.test(roReplay.note || '') && roReplay.name !== 'Read-only breach' && requests.length === 0, JSON.stringify(roReplay));
+
 // Sensitive fields are painted over in every screenshot before it reaches the model.
 const masked = await sw.evaluate(async ({ base, tabId }) => {
   const I = self.__infera;

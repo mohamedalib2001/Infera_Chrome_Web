@@ -56,7 +56,7 @@ let ctx = await launch();
 const extId = (await worker(ctx)).url().split('/')[2];
 await ctx.close();
 
-const policy = { disabledFeatures: ['voice', 'memory', 'helpers', 'workflowImport', 'notAFeature'], requireReviewer: true, blocklist: ['blocked.example'], auditUrl };
+const policy = { disabledFeatures: ['voice', 'memory', 'helpers', 'workflowImport', 'notAFeature'], requireReviewer: true, blocklist: ['blocked.example'], readOnlySites: ['crm.example.com'], auditUrl };
 const written = [];
 for (const dir of POLICY_DIRS) {
   try {
@@ -92,6 +92,15 @@ try {
   const blocked = await sw.evaluate(() => self.__infera.classifyUrl('https://www.blocked.example/page'));
   check('policy: a site the organization blocked is blocked', blocked.category === 'category_org_blocked', JSON.stringify(blocked));
 
+  const ro = await sw.evaluate(async () => ({
+    type: await self.__infera.readOnlyBlock('eu.crm.example.com', 'type'),
+    save: await self.__infera.readOnlyBlock('crm.example.com', 'click', { target: { name: 'Save changes', role: 'button' } }),
+    link: await self.__infera.readOnlyBlock('crm.example.com', 'click', { target: { name: 'Customers', role: 'link' } }),
+    other: await self.__infera.readOnlyBlock('mail.example.com', 'type'),
+  }));
+  check('policy: read-only sites set by the organization: no typing or saving (subdomains too), reading links allowed, other sites unaffected',
+    /read-only \(set by your organization\)/.test(ro.type || '') && /Save changes/.test(ro.save || '') && ro.link === null && ro.other === null, JSON.stringify(ro).slice(0, 300));
+
   // Audit: three entries; the endpoint is down at first, so they wait and go with the next attempt.
   const first = await sw.evaluate(async () => {
     for (const a of ['navigate', 'click', 'type']) self.__infera.logActivity({ task: 'Audit test', kind: 'tool', action: a, site: 'example.com', result: 'ok' });
@@ -118,6 +127,7 @@ try {
     /blocked\.example/.test(card) && /voice, memory, helpers, workflowImport · unknown, ignored: notAFeature/.test(card) && card.includes(auditUrl) && /up to date/.test(card), card.slice(0, 400));
   const memLocked = await op.locator('#behaviour label.check', { hasText: 'Set by your organization' }).count();
   check('settings page: memory and reviewer are locked with "Set by your organization"', memLocked === 2 && (await op.locator('#behaviour input:disabled').count()) === 2, String(memLocked));
+  check('settings page: the read-only section lists the organization\'s sites as set by the organization', /Set by your organization\s*crm\.example\.com/.test(await op.locator('#readonly').innerText()), await op.locator('#readonly').innerText());
   check('settings page: the voice section says the organization turned it off', /turned this off/.test(await op.locator('#voice').innerText()));
   await op.locator('#policy').scrollIntoViewIfNeeded();
   await op.screenshot({ path: path.join(outDir, 'options-policy.png'), fullPage: true });

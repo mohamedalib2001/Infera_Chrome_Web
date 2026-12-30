@@ -42,7 +42,7 @@ const L = {
     connections: 'Connections', native: 'Infera Code / Desktop (native messaging)', reconnect: 'Reconnect', relay: 'Cloud bridge relay (for cloud-hosted sessions)', relayUrl: 'Relay URL (wss://…)', relayOn: 'Enable cloud bridge',
     classifier: 'Remote domain classifier URL (optional, use {domain})', nativeHelp: 'Install the native host so Infera Code or any MCP client can drive this browser:',
     policy: 'Organization policy', policyHint: 'Set by your IT administrator through Chrome. These rules apply in this browser and cannot be changed here.',
-    orgSet: 'Set by your organization', orgOffSection: 'Your organization has turned this off.', polEnabled: 'Browser agent', polOff: 'Turned off', polAllow: 'Only these sites', polBlock: 'Blocked sites', polFeatures: 'Features turned off', polReviewer: 'Independent reviewer required', polAudit: 'Activity sent to', polAuditOk: 'up to date', polAuditWait: '{n} entries waiting (endpoint unreachable)', polAuditBad: 'not used: must be https', polRaw: 'Full policy', polIgnored: 'unknown, ignored',
+    orgSet: 'Set by your organization', orgOffSection: 'Your organization has turned this off.', polEnabled: 'Browser agent', polOff: 'Turned off', polAllow: 'Only these sites', polBlock: 'Blocked sites', polFeatures: 'Features turned off', polReviewer: 'Independent reviewer required', polAudit: 'Activity sent to', polAuditOk: 'up to date', polAuditWait: '{n} entries waiting (endpoint unreachable)', polAuditBad: 'not used: must be https', polRaw: 'Full policy', polIgnored: 'unknown, ignored', readOnly: 'Read-only sites', readOnlyHint: 'The agent may open these sites, read them and move around in them, but never changes anything there: no typing, no forms, no uploads, and no buttons that save, send or delete. One site per line; subdomains are included.',
     mic: 'Microphone access for workflow narration', micBtn: 'Allow microphone', micOk: 'Microphone allowed. You can close this tab.',
     save: 'Save', saved: 'Saved ✓',
     remote: 'Remote MCP servers', remoteHint: 'Tools from these MCP servers (Streamable HTTP) are offered to the agent. Every call asks for the REMOTE_MCP permission unless you allow the server.',
@@ -69,7 +69,7 @@ const L = {
     connections: 'الاتصالات', native: 'إنفرا كود / سطح المكتب (Native Messaging)', reconnect: 'إعادة الاتصال', relay: 'جسر سحابي (للجلسات المستضافة في السحابة)', relayUrl: 'رابط الجسر (wss://…)', relayOn: 'تفعيل الجسر السحابي',
     classifier: 'رابط مصنّف النطاقات البعيد (اختياري، استخدم {domain})', nativeHelp: 'ثبّت المضيف الأصلي ليتمكن إنفرا كود أو أي عميل MCP من التحكم في هذا المتصفح:',
     policy: 'سياسة المؤسسة', policyHint: 'يضبطها مسؤول تقنية المعلومات عبر Chrome. تُطبَّق في هذا المتصفح ولا يمكن تغييرها من هنا.',
-    orgSet: 'حددته مؤسستك', orgOffSection: 'أوقفت مؤسستك هذه الميزة.', polEnabled: 'وكيل المتصفح', polOff: 'متوقف', polAllow: 'هذه المواقع فقط', polBlock: 'مواقع محظورة', polFeatures: 'ميزات متوقفة', polReviewer: 'المراجع المستقل إلزامي', polAudit: 'يُرسل النشاط إلى', polAuditOk: 'محدَّث', polAuditWait: '{n} إدخالًا بانتظار الإرسال (تعذّر الوصول)', polAuditBad: 'غير مستخدم: يجب أن يكون https', polRaw: 'السياسة كاملة', polIgnored: 'غير معروفة، تم تجاهلها',
+    orgSet: 'حددته مؤسستك', orgOffSection: 'أوقفت مؤسستك هذه الميزة.', polEnabled: 'وكيل المتصفح', polOff: 'متوقف', polAllow: 'هذه المواقع فقط', polBlock: 'مواقع محظورة', polFeatures: 'ميزات متوقفة', polReviewer: 'المراجع المستقل إلزامي', polAudit: 'يُرسل النشاط إلى', polAuditOk: 'محدَّث', polAuditWait: '{n} إدخالًا بانتظار الإرسال (تعذّر الوصول)', polAuditBad: 'غير مستخدم: يجب أن يكون https', polRaw: 'السياسة كاملة', polIgnored: 'غير معروفة، تم تجاهلها', readOnly: 'مواقع للقراءة فقط', readOnlyHint: 'يستطيع الوكيل فتح هذه المواقع وقراءتها والتنقل فيها، لكنه لا يغيّر فيها شيئًا أبدًا: لا كتابة ولا نماذج ولا رفع ملفات ولا أزرار حفظ أو إرسال أو حذف. موقع في كل سطر، والنطاقات الفرعية مشمولة.',
     mic: 'الوصول إلى الميكروفون لسرد سير العمل', micBtn: 'السماح بالميكروفون', micOk: 'تم السماح بالميكروفون. يمكنك إغلاق هذا التبويب.',
     save: 'حفظ', saved: 'تم الحفظ ✓',
     remote: 'خوادم MCP البعيدة', remoteHint: 'تُعرض أدوات هذه الخوادم (Streamable HTTP) على الوكيل، وكل استدعاء يطلب إذن REMOTE_MCP ما لم تسمح للخادم دائمًا.',
@@ -264,6 +264,19 @@ async function render() {
       savedC.textContent = tr('saved');
     } }, tr('save')), savedC)));
 
+  // Read-only sites: the agent reads, never changes. The organization's list is shown, not editable.
+  const ro = el('textarea', { rows: 4, placeholder: 'crm.example.com', id: 'readOnlyInput' }, (s.readOnlySites || []).join('\n'));
+  const savedR = el('span', { class: 'saved' });
+  const orgRo = Array.isArray(policy.readOnlySites) ? policy.readOnlySites : [];
+  app.append(el('section', { class: 'card', id: 'readonly' },
+    el('h2', {}, tr('readOnly')), el('p', { class: 'muted' }, tr('readOnlyHint')),
+    orgRo.length ? el('p', { class: 'org-list' }, el('small', { class: 'org-lock' }, tr('orgSet')), ' ', el('span', { style: 'direction:ltr' }, orgRo.join(', '))) : null,
+    ro,
+    el('div', { class: 'actions' }, el('button', { class: 'btn primary', id: 'readOnlySave', onclick: async () => {
+      await send('update_settings', { patch: { readOnlySites: ro.value.split(/\s+/).map((x) => x.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')).filter(Boolean) } });
+      savedR.textContent = tr('saved');
+    } }, tr('save')), savedR)));
+
   // Connections
   const ns = await send('native_status');
   const rs = await send('relay_status');
@@ -315,6 +328,7 @@ async function render() {
         policy.enabled === false ? row(tr('polEnabled'), tr('polOff')) : null,
         policy.allowlist?.length ? row(tr('polAllow'), list(policy.allowlist)) : null,
         policy.blocklist?.length ? row(tr('polBlock'), list(policy.blocklist)) : null,
+        policy.readOnlySites?.length ? row(tr('readOnly'), list(policy.readOnlySites)) : null,
         policy.disabledFeatures?.length ? row(tr('polFeatures'), [list(policy.disabledFeatures.filter((f) => f in FEATURE_SETTING)),
           ...policy.disabledFeatures.filter((f) => !(f in FEATURE_SETTING)).map((f) => ` · ${tr('polIgnored')}: ${f}`)].join('')) : null,
         policy.requireReviewer ? row(tr('polReviewer'), '✓') : null,
@@ -336,7 +350,7 @@ async function render() {
     el('p', { class: 'muted', style: 'font-size:12px;margin:10px 0 0' }, `Extension ID: ${chrome.runtime.id} · v${chrome.runtime.getManifest().version}`)));
 
   // Section navigation (built from the sections on the page, so it always matches them).
-  const NAV_IC = { mic: 'mic', voice: 'mic', activity: 'history', account: 'user', models: 'brain', behaviour: 'settings', memory: 'memory', sites: 'shield', blocklist: 'x', connections: 'plug', mcp: 'layers', policy: 'shield', about: 'info' };
+  const NAV_IC = { mic: 'mic', voice: 'mic', activity: 'history', account: 'user', models: 'brain', behaviour: 'settings', memory: 'memory', sites: 'shield', blocklist: 'x', readonly: 'eye', connections: 'plug', mcp: 'layers', policy: 'shield', about: 'info' };
   const nav = $('#nav');
   nav.replaceChildren(...[...app.querySelectorAll('section.card[id]')].map((sec) => el('a', { href: `#${sec.id}`, class: 'nav-link', onclick: (e) => { e.preventDefault(); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); nav.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a === e.currentTarget)); } },
     icon(NAV_IC[sec.id] || 'info', { size: 16 }), el('span', {}, sec.querySelector('h2')?.textContent || sec.id))));
