@@ -1,4 +1,5 @@
 // Infera Agent — settings page.
+import { FEATURE_SETTING } from '../background/storage.js';
 import { setLanguage, currentLang, MODE_LABEL, t } from '../lib/i18n.js';
 import { COMPANY, companyLine, icoLine } from '../lib/company.js';
 import { icon } from '../lib/icons.js';
@@ -40,7 +41,8 @@ const L = {
     blocklist: 'Personal blocklist', blocklistHint: 'One domain per line. Infera will never open or act on these sites (subdomains included). Banking, trading, crypto, adult and piracy sites are blocked by default.',
     connections: 'Connections', native: 'Infera Code / Desktop (native messaging)', reconnect: 'Reconnect', relay: 'Cloud bridge relay (for cloud-hosted sessions)', relayUrl: 'Relay URL (wss://…)', relayOn: 'Enable cloud bridge',
     classifier: 'Remote domain classifier URL (optional, use {domain})', nativeHelp: 'Install the native host so Infera Code or any MCP client can drive this browser:',
-    policy: 'Organization policy', policyHint: 'Managed by your administrator (read-only).',
+    policy: 'Organization policy', policyHint: 'Set by your IT administrator through Chrome. These rules apply in this browser and cannot be changed here.',
+    orgSet: 'Set by your organization', orgOffSection: 'Your organization has turned this off.', polEnabled: 'Browser agent', polOff: 'Turned off', polAllow: 'Only these sites', polBlock: 'Blocked sites', polFeatures: 'Features turned off', polReviewer: 'Independent reviewer required', polAudit: 'Activity sent to', polAuditOk: 'up to date', polAuditWait: '{n} entries waiting (endpoint unreachable)', polAuditBad: 'not used: must be https', polRaw: 'Full policy', polIgnored: 'unknown, ignored',
     mic: 'Microphone access for workflow narration', micBtn: 'Allow microphone', micOk: 'Microphone allowed. You can close this tab.',
     save: 'Save', saved: 'Saved ✓',
     remote: 'Remote MCP servers', remoteHint: 'Tools from these MCP servers (Streamable HTTP) are offered to the agent. Every call asks for the REMOTE_MCP permission unless you allow the server.',
@@ -66,7 +68,8 @@ const L = {
     blocklist: 'قائمة الحظر الشخصية', blocklistHint: 'نطاق في كل سطر. لن يفتح إنفرا هذه المواقع أو يعمل عليها (بما فيها النطاقات الفرعية). مواقع البنوك والتداول والعملات المشفرة والمحتوى الإباحي والمقرصن محظورة افتراضيًا.',
     connections: 'الاتصالات', native: 'إنفرا كود / سطح المكتب (Native Messaging)', reconnect: 'إعادة الاتصال', relay: 'جسر سحابي (للجلسات المستضافة في السحابة)', relayUrl: 'رابط الجسر (wss://…)', relayOn: 'تفعيل الجسر السحابي',
     classifier: 'رابط مصنّف النطاقات البعيد (اختياري، استخدم {domain})', nativeHelp: 'ثبّت المضيف الأصلي ليتمكن إنفرا كود أو أي عميل MCP من التحكم في هذا المتصفح:',
-    policy: 'سياسة المؤسسة', policyHint: 'يديرها المسؤول (للقراءة فقط).',
+    policy: 'سياسة المؤسسة', policyHint: 'يضبطها مسؤول تقنية المعلومات عبر Chrome. تُطبَّق في هذا المتصفح ولا يمكن تغييرها من هنا.',
+    orgSet: 'حددته مؤسستك', orgOffSection: 'أوقفت مؤسستك هذه الميزة.', polEnabled: 'وكيل المتصفح', polOff: 'متوقف', polAllow: 'هذه المواقع فقط', polBlock: 'مواقع محظورة', polFeatures: 'ميزات متوقفة', polReviewer: 'المراجع المستقل إلزامي', polAudit: 'يُرسل النشاط إلى', polAuditOk: 'محدَّث', polAuditWait: '{n} إدخالًا بانتظار الإرسال (تعذّر الوصول)', polAuditBad: 'غير مستخدم: يجب أن يكون https', polRaw: 'السياسة كاملة', polIgnored: 'غير معروفة، تم تجاهلها',
     mic: 'الوصول إلى الميكروفون لسرد سير العمل', micBtn: 'السماح بالميكروفون', micOk: 'تم السماح بالميكروفون. يمكنك إغلاق هذا التبويب.',
     save: 'حفظ', saved: 'تم الحفظ ✓',
     remote: 'خوادم MCP البعيدة', remoteHint: 'تُعرض أدوات هذه الخوادم (Streamable HTTP) على الوكيل، وكل استدعاء يطلب إذن REMOTE_MCP ما لم تسمح للخادم دائمًا.',
@@ -82,7 +85,11 @@ const MODELS = [
 ];
 
 function field(label, input) { return el('label', { class: 'field' }, el('span', {}, label), input); }
-function check(label, input) { return el('label', { class: 'check' }, input, el('span', {}, label)); }
+function check(label, input) {
+  return el('label', { class: 'check' }, input, el('span', {}, label), input.disabled ? el('small', { class: 'org-lock' }, tr('orgSet')) : null);
+}
+/** A setting the organization's policy decides: shown with its forced value and not editable. */
+function lockIf(s, key, input) { if ((s.locked || []).includes(key)) { input.disabled = true; input.checked = !!s[key]; } return input; }
 function select(opts, value) { const s = el('select', {}, ...opts.map(([v, l]) => el('option', { value: v }, l))); s.value = value; return s; }
 
 async function render() {
@@ -156,12 +163,12 @@ async function render() {
   const safety = el('input', { type: 'checkbox', checked: s.safetyChecker ? true : undefined });
   const notif = el('input', { type: 'checkbox', checked: s.notifications ? true : undefined });
   const sound = el('input', { type: 'checkbox', checked: s.sound ? true : undefined });
-  const web = el('input', { type: 'checkbox', checked: s.webResearch !== false ? true : undefined });
-  const mem = el('input', { type: 'checkbox', checked: s.memory !== false ? true : undefined });
-  const tabsAll = el('input', { type: 'checkbox', checked: s.allTabsAccess !== false ? true : undefined });
+  const web = lockIf(s, 'webResearch', el('input', { type: 'checkbox', checked: s.webResearch !== false ? true : undefined }));
+  const mem = lockIf(s, 'memory', el('input', { type: 'checkbox', checked: s.memory !== false ? true : undefined }));
+  const tabsAll = lockIf(s, 'allTabsAccess', el('input', { type: 'checkbox', checked: s.allTabsAccess !== false ? true : undefined }));
   const sync = el('input', { type: 'checkbox', checked: s.syncHistory !== false ? true : undefined });
-  const remote = el('input', { type: 'checkbox', checked: s.remoteTasks !== false ? true : undefined });
-  const reviewer = el('input', { type: 'checkbox', checked: s.reviewer !== false ? true : undefined });
+  const remote = lockIf(s, 'remoteTasks', el('input', { type: 'checkbox', checked: s.remoteTasks !== false ? true : undefined }));
+  const reviewer = lockIf(s, 'reviewer', el('input', { type: 'checkbox', checked: s.reviewer !== false ? true : undefined }));
   const savedB = el('span', { class: 'saved' });
   app.append(el('section', { class: 'card', id: 'behaviour' },
     el('h2', {}, tr('behaviour')), el('p', { class: 'muted' }, tr('behaviourHint')),
@@ -178,7 +185,7 @@ async function render() {
   const vHands = el('input', { type: 'checkbox', checked: s.voiceHandsFree ? true : undefined });
   const vAuto = el('input', { type: 'checkbox', checked: s.voiceAutoSend !== false ? true : undefined });
   const savedV = el('span', { class: 'saved' });
-  app.append(el('section', { class: 'card', id: 'voice' },
+  app.append(s.voice === false ? el('section', { class: 'card', id: 'voice' }, el('h2', {}, tr('voiceTitle')), el('p', { class: 'muted org-off' }, tr('orgOffSection'))) : el('section', { class: 'card', id: 'voice' },
     el('h2', {}, tr('voiceTitle')), el('p', { class: 'muted' }, tr('voiceHint')),
     el('div', { style: 'display:grid;gap:8px' }, check(tr('voiceAuto'), vAuto), check(tr('voiceReplies'), vReplies), check(tr('voiceHands'), vHands)),
     el('p', { class: 'muted', style: 'font-size:12.5px;margin:12px 0 0' }, tr('voicePrivacy')),
@@ -288,9 +295,24 @@ async function render() {
 
   // Policy: shown only where an IT administrator deploys the extension with managed settings.
   const keys = Object.keys(policy || {});
-  if (keys.length) app.append(el('section', { class: 'card', id: 'policy' },
-    el('h2', {}, tr('policy')), el('p', { class: 'muted' }, tr('policyHint')),
-    el('pre', { class: 'cmd' }, JSON.stringify(policy, null, 2))));
+  if (keys.length) {
+    const audit = policy.auditUrl ? await send('audit_status').catch(() => null) : null;
+    const row = (k, v) => el('tr', {}, el('th', {}, k), el('td', { style: 'direction:ltr;text-align:start' }, v));
+    const list = (a) => (Array.isArray(a) && a.length ? a.join(', ') : '—');
+    const auditNote = !audit ? '' : !audit.url ? tr('polAuditBad') : audit.error ? tr('polAuditWait').replace('{n}', audit.waiting) : tr('polAuditOk');
+    app.append(el('section', { class: 'card', id: 'policy' },
+      el('h2', {}, tr('policy')), el('p', { class: 'muted' }, tr('policyHint')),
+      el('table', { class: 'policy-table' }, el('tbody', {},
+        policy.enabled === false ? row(tr('polEnabled'), tr('polOff')) : null,
+        policy.allowlist?.length ? row(tr('polAllow'), list(policy.allowlist)) : null,
+        policy.blocklist?.length ? row(tr('polBlock'), list(policy.blocklist)) : null,
+        policy.disabledFeatures?.length ? row(tr('polFeatures'), [list(policy.disabledFeatures.filter((f) => f in FEATURE_SETTING)),
+          ...policy.disabledFeatures.filter((f) => !(f in FEATURE_SETTING)).map((f) => ` · ${tr('polIgnored')}: ${f}`)].join('')) : null,
+        policy.requireReviewer ? row(tr('polReviewer'), '✓') : null,
+        policy.defaultPermissionMode ? row(tr('mode'), policy.defaultPermissionMode) : null,
+        policy.auditUrl ? row(tr('polAudit'), `${policy.auditUrl}${auditNote ? ` · ${auditNote}` : ''}`) : null)),
+      el('details', { style: 'margin-top:10px' }, el('summary', { class: 'muted' }, tr('polRaw')), el('pre', { class: 'cmd' }, JSON.stringify(policy, null, 2)))));
+  }
 
   // About and legal: the registered company behind the extension (UK trading disclosures).
   const link = (href, text) => el('a', { href, target: '_blank', rel: 'noopener' }, text);

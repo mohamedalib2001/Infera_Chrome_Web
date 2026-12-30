@@ -47,6 +47,9 @@ you asked for or scheduled yourself.
 Screenshots sent to the model have password, card, one-time-code and ID fields painted over first.
 The activity log (each action, approval and replay step, with the site and result) stays on your device:
 it is never sent to us, holds the last 5,000 entries, and you can export or clear it in Settings.
+Where your organization's IT administrator sets the `auditUrl` policy, the same entries are also sent
+to your organization's own server, never to us; your organization is the controller of that copy, and
+Settings shows the endpoint under "Organization policy".
 
 Memory never stores passwords, one-time codes, card numbers or keys: both the extension and our server
 refuse them. Very long tasks have their older steps summarised on the server so the task can continue,

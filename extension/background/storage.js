@@ -51,10 +51,40 @@ export async function getSettings() {
   if (managed.disableSkipAllApprovals && merged.permissionMode === PERMISSION_MODES.SKIP_ALL) {
     merged.permissionMode = PERMISSION_MODES.AUTO;
   }
+  // What the organization's IT admin turned off or requires wins over the person's own choice.
+  const locked = [];
+  for (const f of disabledFeatures(managed)) {
+    const key = FEATURE_SETTING[f];
+    if (key) { merged[key] = false; locked.push(key); }
+  }
+  if (managed.requireReviewer === true) { merged.reviewer = true; locked.push('reviewer'); }
+  merged.locked = locked;
   return merged;
 }
 
+// Features an admin can turn off with the disabledFeatures policy, and the setting each one forces off.
+export const FEATURE_SETTING = {
+  voice: 'voice',
+  remoteTasks: 'remoteTasks',
+  helpers: 'helpers',
+  devtools: 'devTools',
+  memory: 'memory',
+  webResearch: 'webResearch',
+  allTabs: 'allTabsAccess',
+  workflowImport: 'workflowImport',
+};
+
+/** The known features the policy turns off (unknown names are ignored). */
+export function disabledFeatures(managed) {
+  return Array.isArray(managed?.disabledFeatures) ? managed.disabledFeatures.filter((f) => f in FEATURE_SETTING) : [];
+}
+
 export async function updateSettings(patch) {
+  delete patch.locked; // computed from the policy, never stored
+  // A setting the organization decides is not saved as the person's own choice.
+  const managed = await getManagedPolicy();
+  for (const f of disabledFeatures(managed)) delete patch[FEATURE_SETTING[f]];
+  if (managed.requireReviewer === true) delete patch.reviewer;
   const cur = await getLocal(STORAGE_KEYS.SETTINGS, {});
   const next = { ...cur, ...patch };
   await setLocal(STORAGE_KEYS.SETTINGS, next);

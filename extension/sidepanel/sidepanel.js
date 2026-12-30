@@ -181,6 +181,7 @@ function fillSelectors() {
   const md = $('#modeSel');
   put(md, ...state.modes.map((m) => el('option', { value: m }, t(MODE_LABEL[m]))));
   md.value = state.settings.permissionMode;
+  $('#btnMic').hidden = state.settings.voice === false; // turned off by the organization
 }
 
 const REASON_AR = { 'multi-step actions': 'إجراءات متعددة الخطوات', 'a quick question': 'سؤال سريع', 'a general task': 'مهمة عامة', 'long instructions': 'تعليمات طويلة', 'attached files': 'ملفات مرفقة', 'recent tasks needed more power': 'احتاجت المهام الأخيرة قوة أكبر' };
@@ -1071,7 +1072,7 @@ async function savedTab() {
   return [
     el('div', { class: 'row' },
       el('button', { class: 'btn primary grow', id: 'wfNew', onclick: () => openEditor({}) }, ic('plus'), t('wfNew')),
-      el('button', { class: 'btn', onclick: () => importInput.click() }, ic('upload'), t('wfImport')),
+      state?.settings?.workflowImport === false ? null : el('button', { class: 'btn', onclick: () => importInput.click() }, ic('upload'), t('wfImport')),
       state.shortcuts.length ? el('button', { class: 'btn', onclick: () => exportWorkflows(state.shortcuts) }, ic('download'), t('wfExport')) : null),
     importInput,
     ...(items.length ? items : [el('p', { class: 'empty-note' }, t('noShortcuts'))]),
@@ -1259,6 +1260,7 @@ function exportWorkflows(list) {
 
 async function importWorkflows(file) {
   if (!file) return;
+  if (state?.settings?.workflowImport === false) { alert(t('orgOff')); return; }
   let data;
   try { data = JSON.parse(await file.text()); } catch { data = null; }
   const list = data?.format === 'infera-workflows' && Array.isArray(data.workflows) ? data.workflows : null;
@@ -1445,7 +1447,7 @@ async function startRec() {
 
 function startMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return;
+  if (!SR || vset().voice === false) return;
   recog = new SR();
   recog.continuous = true;
   recog.interimResults = false;
@@ -1540,6 +1542,7 @@ function voiceAfterTurn(status) {
   else if (status === 'error') voiceSay(t('error'));
 }
 
+{ const listen = voice.listen.bind(voice); voice.listen = () => (vset().voice === false ? addBanner(t('orgOff')) : listen()); }
 $('#btnMic').addEventListener('click', () => { voice.setLang(currentLang()); voice.toggle(); });
 document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'Space') { e.preventDefault(); voice.setLang(currentLang()); voice.toggle(); } });
 

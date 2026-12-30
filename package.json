@@ -9,7 +9,7 @@
     "check": "node scripts/check.mjs",
     "test": "node scripts/check.mjs && node native-host/test/bridge.test.js && node native-host/test/desktop.test.js && node bridge-relay/test/relay.test.js",
     "build:store": "node scripts/build-store.mjs",
-    "test:e2e": "node scripts/e2e.mjs && node scripts/e2e-agent.mjs",
+    "test:e2e": "node scripts/e2e.mjs && node scripts/e2e-agent.mjs && node scripts/e2e-policy.mjs",
     "perf": "node scripts/perf.mjs",
     "bench": "node scripts/bench.mjs"
   },

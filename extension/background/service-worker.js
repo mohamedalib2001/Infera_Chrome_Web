@@ -23,7 +23,7 @@ import { listMemory, forgetMemory, clearMemory } from './memory.js';
 import { listServers, saveServer, deleteServer } from './remote-mcp.js';
 import { routeTask, routeStats, MODE_IDS } from './router.js';
 import { replay, replayPlan, stepTitle, toPlaywright, workflowScope } from './replay.js';
-import { logActivity, listActivity, clearActivity, activityCsv } from './activity.js';
+import { logActivity, listActivity, clearActivity, activityCsv, sendAudit, auditTarget } from './activity.js';
 
 // ---------------- session registry ----------------
 const sessions = new Map();        // sessionId -> AgentSession
@@ -151,7 +151,8 @@ async function panelState(s) {
     messages: s.messages,
     pending: [],
     settings: { model: s.modelOverride || settings.model, permissionMode: s.modeOverride || settings.permissionMode, language: settings.language, operatingMode: s.modelOverride ? 'manual' : settings.operatingMode, theme: settings.theme || 'dark',
-      voiceReplies: !!settings.voiceReplies, voiceHandsFree: !!settings.voiceHandsFree, voiceAutoSend: settings.voiceAutoSend !== false },
+      voiceReplies: !!settings.voiceReplies, voiceHandsFree: !!settings.voiceHandsFree, voiceAutoSend: settings.voiceAutoSend !== false,
+      voice: settings.voice !== false, workflowImport: settings.workflowImport !== false },
     route: s.route || null,
     canChangeServer: false,
     models: MODELS,
@@ -445,6 +446,7 @@ async function handleMessage(msg, sender) {
     case 'get_policy': return getManagedPolicy();
     case 'activity_list': return (await listActivity()).slice(-(Number(msg.limit) || 5000));
     case 'activity_csv': return activityCsv(await listActivity());
+    case 'audit_status': { const p = await getManagedPolicy(); return { url: auditTarget(p), ...(await sendAudit()) }; }
     case 'activity_clear': await clearActivity(); return [];
     case 'list_permissions': return permissions.list();
     case 'revoke_permission': await permissions.revoke(msg.id); return permissions.list();
@@ -530,7 +532,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
 
 // ---------------- scheduled tasks ----------------
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === ACCOUNT_ALARM) return accountTick();
+  if (a.name === ACCOUNT_ALARM) { sendAudit().catch(() => {}); return accountTick(); }
   const id = taskIdFromAlarm(a.name);
   if (id) runScheduledTask(id);
 });
@@ -595,4 +597,5 @@ self.__infera = {
   // A settings-page message (tests).
   optionsCall: (msg) => handleMessage(msg, {}),
   accountTick: () => accountTick(),
+  logActivity, sendAudit,
 };

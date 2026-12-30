@@ -23,5 +23,11 @@ jobs:
         run: xvfb-run -a node scripts/e2e.mjs
       - name: End-to-end (the agent, the panel and the settings page)
         run: xvfb-run -a node scripts/e2e-agent.mjs
+      - name: End-to-end (the organization's Chrome policy, delivered by Chrome itself)
+        run: |
+          for d in /etc/opt/chrome_for_testing/policies/managed /etc/opt/chrome/policies/managed /etc/chromium/policies/managed; do
+            sudo mkdir -p "$d" && sudo chmod a+rwx "$d"
+          done
+          xvfb-run -a node scripts/e2e-policy.mjs
       - name: Performance budget
         run: xvfb-run -a node scripts/perf.mjs --runs 9

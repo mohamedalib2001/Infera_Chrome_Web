@@ -438,7 +438,15 @@ await page.goto(`${base}/test.html`);
 const tabId = await sw.evaluate(async (u) => (await chrome.tabs.query({ url: u + '*' }))[0].id, `${base}/test.html`);
 globalThis.TAB = tabId;
 // A fresh install starts on the Auto operating mode (existing installs keep their model).
-const installMode = await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings?.operatingMode);
+// The install handler runs asynchronously: wait for its write (up to 3 s).
+const installMode = await sw.evaluate(async () => {
+  for (let i = 0; i < 30; i++) {
+    const m = (await chrome.storage.local.get('settings')).settings?.operatingMode;
+    if (m) return m;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return undefined;
+});
 
 const run = (model, { classic = true } = {}) => sw.evaluate(async ({ base, tabId, model, classic }) => {
   const I = self.__infera;
@@ -491,6 +499,13 @@ check('quick mode done', r2.status === 'done', r2.status);
 check('quick mode: speed fast + stop sequence + no tools', requests[0].body.speed === 'fast' && requests[0].body.stop_sequences[0] === '\n<<END>>' && !requests[0].body.tools, JSON.stringify(Object.keys(requests[0].body)));
 check('quick mode: model id stripped of [fast]', requests[0].body.model === 'claude-opus-5');
 check('quick mode: results + screenshot sent back', JSON.stringify(requests[1].body.messages.at(-1)).includes('Infera Test Page') && requests[1].body.messages.at(-1).content.some((c) => c.type === 'image'));
+
+// Helper agents turned off (by the person, or forced off by the organization's policy).
+await sw.evaluate(() => self.__infera.updateSettings({ helpers: false }));
+requests.length = 0;
+const rNoHelp = await run('claude-opus-5');
+check('helpers off: delegate_tasks is not offered to the model, other tools are', rNoHelp.status === 'done' && !requests[0].body.tools.some((t) => t.name === 'delegate_tasks') && requests[0].body.tools.some((t) => t.name === 'export_file'), rNoHelp.status);
+await sw.evaluate(() => self.__infera.updateSettings({ helpers: true }));
 
 requests.length = 0;
 phase = 'remote';
